@@ -132,7 +132,9 @@ def browse(
     arch: str | None = typer.Option(None, "--arch", help="Filter by architecture."),
     platform_name: str | None = typer.Option(None, "--os", help="Filter by platform."),
     new: bool = typer.Option(False, "--new", help="Refresh cache before listing."),
-    max_releases: int = typer.Option(5, "--max", help="Maximum number of releases."),
+    max_releases: int = typer.Option(
+        5, "--max", min=1, help="Maximum number of releases."
+    ),
     output_json: bool = typer.Option(False, "--json", help="Output JSON."),
 ) -> None:
     """Browse remote Godot releases with filters."""
