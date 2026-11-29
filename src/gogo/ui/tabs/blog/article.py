@@ -98,7 +98,7 @@ class _ArticleWidget(QWidget):
         palette.setColor(QPalette.ColorRole.WindowText, muted)
         self.meta_label.setPalette(palette)
 
-        self.summary_label = QLabel(self.summary)
+        self.summary_label = QLabel(self.summary, self)
         self.summary_label.setVisible(bool(self.summary))
 
         for label in (self.title_label, self.meta_label, self.summary_label):
