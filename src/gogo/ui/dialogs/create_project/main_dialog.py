@@ -3,7 +3,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from godotkit.engine import GodotVersion
-from godotkit.project.parse import create
+from godotkit.project.parse import create, read
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QDialog,
@@ -124,9 +124,8 @@ class CreateProjectDialog(QDialog):
             return
 
         projects.add(project_path)
-        ProjectCreatedDialog(
-            name, str(project_path), project_path / "icon.png", self
-        ).exec()
+        icon_path = read(project_path / "project.godot").get("icon_path")
+        ProjectCreatedDialog(name, str(project_path), icon_path, self).exec()
 
         if self._callback:
             self._callback()

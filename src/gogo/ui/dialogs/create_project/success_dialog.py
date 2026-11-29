@@ -52,7 +52,7 @@ class ProjectCreatedDialog(QDialog):
         self.content_layout.addLayout(self.text_container, 3)
 
         self.proj_icon = QLabel()
-        if os.path.exists(project_icon_path):
+        if project_icon_path and os.path.exists(project_icon_path):
             self.proj_icon.setPixmap(
                 QPixmap(project_icon_path).scaled(
                     48,
