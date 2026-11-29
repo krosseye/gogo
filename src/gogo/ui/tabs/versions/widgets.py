@@ -3,7 +3,7 @@ from pathlib import Path
 
 from godotkit.engine import GodotVersion
 from kq_icon_engine import IconStyle, KQIcon
-from PySide6.QtCore import QSize
+from PySide6.QtCore import QSize, QTimer
 from PySide6.QtWidgets import (
     QBoxLayout,
     QComboBox,
@@ -105,12 +105,11 @@ class OnlineReleasesList(QListWidget):
         for release in self.releases:
             download = release["download_links"].get(self.user_platform, {})
             url = download.get("url", "N/A")
-            size = download.get("size", 0)
 
             item_widget = ReleaseListItem(
                 GodotVersion.from_url(url),
                 url,
-                size,
+                0,
                 self.on_change,
                 release.get("published_at"),
             )
@@ -150,7 +149,12 @@ class VersionsTabContent(QWidget):
         self.fetch_button.setIcon(KQIcon("arrows-clockwise", style=IconStyle.REGULAR))
         self.fetch_button.setIconSize(QSize(24, 24))
         self.fetch_button.setFixedSize(QSize(32, 32))
-        self.fetch_button.clicked.connect(self.populate_lists)
+        self.fetch_button.clicked.connect(lambda: self.populate_lists(refresh=True))
+
+        self._filter_timer = QTimer(self)
+        self._filter_timer.setSingleShot(True)
+        self._filter_timer.setInterval(300)
+        self._filter_timer.timeout.connect(self._apply_filters)
 
         self.installed_list_widget = InstalledVersionsList()
         self.online_list_widget = OnlineReleasesList(
@@ -186,7 +190,11 @@ class VersionsTabContent(QWidget):
 
         layout.addWidget(self.lists_container)
 
-        self._load_cached_data()
+        self._load_settings()
+        for combo in (self.sort_by_options, self.variant_options, self.channel_options):
+            combo.currentTextChanged.connect(lambda _: self._filter_timer.start())
+        self.release_limit.valueChanged.connect(lambda _: self._filter_timer.start())
+        self.populate_lists()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -227,14 +235,9 @@ class VersionsTabContent(QWidget):
         self.filters_button.setMenu(self.options_menu)
         return [self.filters_button, self.fetch_button]
 
-    def _load_cached_data(self):
-        """Show cached releases if fresh enough; otherwise fetch."""
-        cache = self.ctrl.load_cache()
-        if not cache:
-            self.populate_lists()
-            return
-
-        settings = cache.get("settings", {})
+    def _load_settings(self):
+        """Restore the filters of the last fetch."""
+        settings = self.ctrl.load_settings()
         self.sort_by_options.setCurrentText(
             settings.get("sort_by", self.ctrl.DEFAULT_SORT_BY)
         )
@@ -246,27 +249,17 @@ class VersionsTabContent(QWidget):
         )
         self.release_limit.setValue(settings.get("limit", self.ctrl.DEFAULT_LIMIT))
 
-        timestamp = cache.get("timestamp")
-        self.ctrl.last_updated_string = timestamp
-
-        friendly = self.ctrl.friendly_timestamp(timestamp)
-        if friendly:
-            self.online_label.setToolTip(f"Last updated: {friendly}")
-
-        channel = self.channel_options.currentText()
-        if timestamp and self.ctrl.is_cache_fresh(timestamp, channel):
-            self.online_list_widget.releases = cache.get("data", [])
-            self.installed_list_widget.populate()
-            self.online_list_widget.populate()
-            return
-
-        self.populate_lists()
-
     def _on_installs_changed(self) -> None:
         self.installed_list_widget.populate()
         self.online_list_widget.populate()
 
-    def populate_lists(self):
+    def _apply_filters(self) -> None:
+        if self._fetch_worker and self._fetch_worker.isRunning():
+            self._filter_timer.start()  # try again once this fetch is done
+        else:
+            self.populate_lists()
+
+    def populate_lists(self, refresh: bool = False):
         if self._fetch_worker and self._fetch_worker.isRunning():
             return
         settings = {
@@ -276,7 +269,7 @@ class VersionsTabContent(QWidget):
             "limit": self.release_limit.value(),
         }
         self._fetch_worker = Worker(
-            lambda _w: self.ctrl.fetch_releases(**settings), self
+            lambda _w: self.ctrl.fetch_releases(**settings, refresh=refresh), self
         )
         self._fetch_worker.succeeded.connect(
             lambda data: self._on_releases_fetched(settings, data)
@@ -302,9 +295,9 @@ class VersionsTabContent(QWidget):
         )
 
     def _on_releases_fetched(self, settings: dict, release_data: list) -> None:
-        self.ctrl.save_cache(settings, release_data)
+        self.ctrl.save_settings(settings)
 
-        friendly = self.ctrl.friendly_timestamp(self.ctrl.last_updated_string)
+        friendly = self.ctrl.friendly_timestamp(self.ctrl.fetched_at)
         if friendly:
             self.online_label.setToolTip(f"Last updated: {friendly}")
 

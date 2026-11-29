@@ -16,7 +16,5 @@ GODOT_ICON_PATH = Path(construct_path(["vector", "godot.svg"]))  # not in Phosph
 THEME_OPTIONS = ["default"] + list(QStyleFactory.keys())
 
 FEED_CACHE_LIFETIME = 1440  # 1 day
-STABLE_RELEASES_CACHE_LIFETIME = 10080  # 7 days
-ALL_RELEASES_CACHE_LIFETIME = 1440
 
 USAGE_STREAK_TIMEOUT = 30

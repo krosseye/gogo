@@ -109,7 +109,8 @@ def install(
         ReleaseNotFoundError, AssetNotFoundError: If there is no such download.
         FileExistsError: If it's installed and `overwrite` is False.
         DownloadCancelled: If `cancel()` returned True.
-        DownloadError, ExtractError: If the download or extraction failed.
+        DownloadError, ExtractError: If the download or extraction failed
+            (`ChecksumError`, a `DownloadError`, if it failed verification).
     """
     asset = find_asset(version)
     target = target or install_dir(version)
@@ -119,5 +120,6 @@ def install(
         overwrite=overwrite,
         progress_callback=progress,
         cancel=cancel,
+        sha512=asset.sha512,
     )
     return target

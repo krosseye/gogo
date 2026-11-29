@@ -4,14 +4,10 @@ from datetime import datetime, timedelta
 from godotkit.engine import detect_architecture, detect_platform
 
 from gogo.core import engines, paths
-from gogo.core.constants import (
-    ALL_RELEASES_CACHE_LIFETIME,
-    STABLE_RELEASES_CACHE_LIFETIME,
-)
 
 
 class GodotReleasesController:
-    """Fetches Godot releases for this machine and caches them on disk."""
+    """Fetches Godot releases for this machine and remembers the filters."""
 
     DEFAULT_SORT_BY = "Date"
     DEFAULT_VARIANT = "Standard"
@@ -21,47 +17,28 @@ class GodotReleasesController:
     def __init__(self):
         self.user_platform = detect_platform()
         self.user_arch = detect_architecture()
+        # Releases are cached by godotkit; this file only keeps the filters.
         self.cache_file = paths.cache_dir() / "releases_cache.json"
         self.cache_file.parent.mkdir(parents=True, exist_ok=True)
-        self.last_updated_string: str | None = None
+        self.fetched_at: datetime | None = None
 
-    def load_cache(self) -> dict | None:
-        """The cached releases and filter settings, possibly stale."""
-        if not self.cache_file.exists():
-            return None
+    def load_settings(self) -> dict:
+        """The filter settings saved by the last fetch, or {}."""
         try:
             with open(self.cache_file, "r") as f:
-                return json.load(f)
-        except (OSError, ValueError):
-            return None
+                return json.load(f).get("settings", {})
+        except (OSError, ValueError, AttributeError):
+            return {}
 
-    def is_cache_fresh(self, timestamp_iso: str | None, channel: str) -> bool:
-        try:
-            cache_time = datetime.fromisoformat(timestamp_iso)  # type: ignore[arg-type]
-        except (TypeError, ValueError):
-            return False
-
-        timeout_minutes = (
-            STABLE_RELEASES_CACHE_LIFETIME
-            if channel == "Stable"
-            else ALL_RELEASES_CACHE_LIFETIME
-        )
-        return datetime.now() - cache_time < timedelta(minutes=timeout_minutes)
-
-    def save_cache(self, settings: dict, releases: list[dict]) -> None:
-        self.last_updated_string = datetime.now().isoformat()
-        payload = {
-            "timestamp": self.last_updated_string,
-            "settings": settings,
-            "data": releases,
-        }
+    def save_settings(self, settings: dict) -> None:
         with open(self.cache_file, "w") as f:
-            json.dump(payload, f, indent=4)
+            json.dump({"settings": settings}, f, indent=4)
 
     def fetch_releases(
-        self, sort_by: str, variant: str, channel: str, limit: int
+        self, sort_by: str, variant: str, channel: str, limit: int, refresh: bool
     ) -> list[dict]:
-        """Fetch releases from the network as JSON-ready dicts (blocking)."""
+        """Fetch releases as JSON-ready dicts (blocking). `refresh` skips the
+        cache; otherwise it's used if under an hour old."""
         mono = variant.startswith(".NET")
         with engines.fetcher() as fetcher:
             results = fetcher.fetch_releases(
@@ -70,7 +47,9 @@ class GodotReleasesController:
                 max_releases=limit,
                 platform=self.user_platform,
                 arch=self.user_arch,
+                refresh_cache=refresh,
             )
+            self.fetched_at = fetcher.fetched_at
 
         releases = []
         for release in results:
@@ -81,21 +60,17 @@ class GodotReleasesController:
                 {
                     "tag": release.tag,
                     "published_at": release.published_at.isoformat(),
-                    "download_links": {
-                        self.user_platform: {"url": asset.url, "size": asset.size}
-                    },
+                    "download_links": {self.user_platform: {"url": asset.url}},
                 }
             )
         return releases
 
-    def friendly_timestamp(self, iso: str | None) -> str | None:
-        """e.g. 'Just now', 'Today at 14:05', or None if `iso` isn't a valid time."""
-        try:
-            dt = datetime.fromisoformat(iso)  # type: ignore[arg-type]
-        except (TypeError, ValueError):
+    def friendly_timestamp(self, when: datetime | None) -> str | None:
+        """e.g. 'Just now' or 'Today at 14:05' (local time), or None for None."""
+        if when is None:
             return None
-
-        now = datetime.now()
+        dt = when.astimezone()
+        now = datetime.now().astimezone()
         delta = now - dt
         if delta < timedelta(minutes=5):
             return "Just now"

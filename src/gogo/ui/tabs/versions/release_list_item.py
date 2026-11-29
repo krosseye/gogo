@@ -14,7 +14,6 @@ from PySide6.QtGui import (
     QDesktopServices,
     QIcon,
     QMouseEvent,
-    QPalette,
     QResizeEvent,
 )
 from PySide6.QtWidgets import (
@@ -115,8 +114,7 @@ class ReleaseListItem(QWidget):
                 published = datetime.fromisoformat(self.published_at)  # type: ignore[arg-type]
             except (TypeError, ValueError):
                 return None
-            label = QLabel(f"Released {published:%d %b %Y}")
-            label.setForegroundRole(QPalette.ColorRole.PlaceholderText)
+            label = QLabel(f"{published:%d %b %Y}")
             icon_label = QLabel(
                 pixmap=KQIcon("calendar-blank", style=IconStyle.REGULAR).pixmap(16)
             )
@@ -133,14 +131,13 @@ class ReleaseListItem(QWidget):
 
     def _create_size_layout(self, size_bytes: int) -> QHBoxLayout:
         icon_label = QLabel()
-        icon_name = "file-zip" if self.is_remote else "disc"
-        icon_label.setPixmap(KQIcon(icon_name, style=IconStyle.REGULAR).pixmap(16))
+        icon_label.setPixmap(KQIcon("disc", style=IconStyle.REGULAR).pixmap(16))
         icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         icon_label.setFixedWidth(16)
         icon_label.setStyleSheet("QLabel { padding-right: 4px; }")
 
         size_label = QLabel(f"{size_bytes / (1024 * 1024):.2f} MB")
-        size_label.setToolTip("Download size" if self.is_remote else "Size on disk")
+        size_label.setToolTip("Size on disk")
 
         layout = QHBoxLayout()
         layout.addWidget(icon_label)

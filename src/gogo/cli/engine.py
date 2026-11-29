@@ -148,7 +148,7 @@ def browse(
                 arch=arch,
                 refresh_cache=new,
             )
-        except ValueError as e:
+        except (ValueError, GodotkitError) as e:
             print_error(str(e))
 
     if not releases:
