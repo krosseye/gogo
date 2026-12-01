@@ -16,7 +16,6 @@ class SlidingStackedWidget(QStackedWidget):
         self._duration_ms = duration_ms
         self._easing = easing
 
-        self._is_sliding = False
         self._progress = 0.0  # 0.0 to 1.0
         self._animation: QPropertyAnimation | None = None
         self._outgoing = QPixmap()
@@ -34,8 +33,16 @@ class SlidingStackedWidget(QStackedWidget):
     progress = Property(float, _get_progress, _set_progress)
 
     def slide_to_index(self, index: int) -> None:
+        if not 0 <= index < self.count():
+            return
+        if self._animation is not None:
+            if index != self._target_index:
+                self._animation.stop()
+                self._finish_slide(index)
+            return
+
         current_index = self.currentIndex()
-        if self._is_sliding or index == current_index or not 0 <= index < self.count():
+        if index == current_index:
             return
 
         current, target = self.currentWidget(), self.widget(index)
@@ -49,7 +56,6 @@ class SlidingStackedWidget(QStackedWidget):
         self._incoming = target.grab()
         current.hide()
 
-        self._is_sliding = True
         self._progress = 0.0
         self._animation = QPropertyAnimation(self, b"progress", self)
         self._animation.setDuration(self._duration_ms)
@@ -60,17 +66,22 @@ class SlidingStackedWidget(QStackedWidget):
         self._animation.start()
 
     def _on_slide_finished(self) -> None:
-        self._is_sliding = False
-        self.setCurrentIndex(self._target_index)
-        if widget := self.currentWidget():
-            widget.show()
+        self._finish_slide(self._target_index)
+
+    def _finish_slide(self, index: int) -> None:
+        if self._animation is not None:
+            self._animation.deleteLater()
+            self._animation = None
         self._outgoing = QPixmap()
         self._incoming = QPixmap()
-        self._animation = None
+        if index != self.currentIndex():
+            self.setCurrentIndex(index)
+        elif widget := self.currentWidget():
+            widget.show()
         self.update()
 
     def paintEvent(self, event: QPaintEvent) -> None:
-        if not self._is_sliding:
+        if self._animation is None:
             super().paintEvent(event)
             return
 
