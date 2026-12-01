@@ -1,19 +1,15 @@
 import codecs
-import re
 from collections import Counter, deque
 from pathlib import Path
 
 from kq_icon_engine import IconStyle, KQIcon
 from PySide6.QtCore import QSignalBlocker, Qt, QTimer, QUrl
 from PySide6.QtGui import (
-    QColor,
     QDesktopServices,
-    QFont,
     QFontDatabase,
     QKeySequence,
     QShortcut,
-    QSyntaxHighlighter,
-    QTextCharFormat,
+    QTextCursor,
 )
 from PySide6.QtWidgets import (
     QFrame,
@@ -23,6 +19,7 @@ from PySide6.QtWidgets import (
     QMenu,
     QPlainTextEdit,
     QPushButton,
+    QToolButton,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -32,41 +29,16 @@ from PySide6.QtWidgets import (
 
 from gogo.core import launcher, paths
 from gogo.core.log_sessions import group_sessions
+from gogo.core.test_runners import html_report
 from gogo.ui.components.search_bar import SearchBarWidget
+from gogo.ui.tabs.console_highlighting import ERROR_RE, WARNING_RE, GodotLogHighlighter
+from gogo.ui.tabs.console_links import ConsoleOutput
 
 POLL_INTERVAL_MS = 500
 MAX_LINES = 20_000
 
-ERROR_RE = re.compile(r"^\s*(USER |SCRIPT )?ERROR\b")
-WARNING_RE = re.compile(r"^\s*(USER |SCRIPT )?WARNING\b")
-ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
-
-
-def _fmt(color: QColor, bold: bool = False) -> QTextCharFormat:
-    fmt = QTextCharFormat()
-    fmt.setForeground(color)
-    if bold:
-        fmt.setFontWeight(QFont.Weight.Bold)
-    return fmt
-
-
-class GodotLogHighlighter(QSyntaxHighlighter):
-    """Colours Godot's ERROR / WARNING lines and their backtrace context."""
-
-    RULES = (
-        (re.compile(r"^\s*(USER |SCRIPT )?ERROR\b.*"), _fmt(QColor(220, 38, 38), True)),
-        (re.compile(r"^\s*(USER |SCRIPT )?WARNING\b.*"), _fmt(QColor(217, 119, 6))),
-        (
-            re.compile(r"^\s+(at:|GDScript backtrace|\[\d+\]).*"),
-            _fmt(QColor(128, 128, 128)),
-        ),
-        (re.compile(r"https?://\S+"), _fmt(QColor(59, 130, 246))),
-    )
-
-    def highlightBlock(self, text: str) -> None:
-        for pattern, fmt in self.RULES:
-            for match in pattern.finditer(text):
-                self.setFormat(match.start(), match.end() - match.start(), fmt)
+SESSION_ACTIVITY_ROLE = Qt.ItemDataRole.UserRole + 1
+SESSION_PROJECT_DIR_ROLE = Qt.ItemDataRole.UserRole + 2
 
 
 class ConsoleTabContent(QWidget):
@@ -83,6 +55,7 @@ class ConsoleTabContent(QWidget):
         self._session_items: dict[Path, QTreeWidgetItem] = {}
         self._group_items: dict[tuple[str, str], QTreeWidgetItem] = {}
         self._filter = ""
+        self._pending_output = False
 
         self._build_ui()
 
@@ -103,7 +76,7 @@ class ConsoleTabContent(QWidget):
         )
         layout.addWidget(self.filter_input)
 
-        self.output = QPlainTextEdit(readOnly=True)
+        self.output = ConsoleOutput()
         self.output.setFont(
             QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
         )
@@ -111,14 +84,10 @@ class ConsoleTabContent(QWidget):
         self.output.setPlaceholderText(
             "Open a project or engine, or run project tests, to see the output here."
         )
-        self.highlighter = GodotLogHighlighter(self.output.document())
+        self.highlighter = GodotLogHighlighter(self.output)
         layout.addWidget(self.output)
 
-        stats = QHBoxLayout()
-        self.stats_label = QLabel()
-        stats.addWidget(self.stats_label)
-        stats.addStretch()
-        layout.addLayout(stats)
+        layout.addLayout(self._create_footer())
 
         self.session_button = QPushButton("No sessions yet")
         self.session_button.setAccessibleName("Log sessions")
@@ -165,10 +134,45 @@ class ConsoleTabContent(QWidget):
         wrap_action.setChecked(True)
         menu.addSeparator()
         menu.addAction("Clear View", self._clear_view)
+        self.open_log_action = menu.addAction("Open Log File", self._open_log)
+        self.open_report_action = menu.addAction("Open Test Report", self._open_report)
         menu.addAction("Open Logs Folder", self._open_logs_folder)
+        menu.aboutToShow.connect(
+            lambda: self.open_report_action.setEnabled(self._html_report() is not None)
+        )
         self.options_btn.setMenu(menu)
 
         self._update_stats()
+
+    def _create_footer(self) -> QHBoxLayout:
+        footer = QHBoxLayout()
+        self.stats_label = QLabel()
+        footer.addWidget(self.stats_label)
+
+        self.previous_issue = QToolButton()
+        self.next_issue = QToolButton()
+        for button, label, icon in (
+            (self.previous_issue, "Previous issue", "caret-up"),
+            (self.next_issue, "Next issue", "caret-down"),
+        ):
+            button.setIcon(KQIcon(icon, style=IconStyle.REGULAR))
+            button.setToolTip(label)
+            button.setAccessibleName(label)
+            button.setAutoRaise(True)
+            footer.addWidget(button)
+        self.previous_issue.clicked.connect(lambda: self._navigate_issue(forward=False))
+        self.next_issue.clicked.connect(lambda: self._navigate_issue(forward=True))
+
+        self.test_status_label = QLabel()
+        self.test_status_label.hide()
+        footer.addWidget(self.test_status_label)
+        footer.addStretch()
+        self.jump_button = QPushButton("Jump to latest")
+        self.jump_button.hide()
+        self.jump_button.clicked.connect(self._jump_to_latest)
+        footer.addWidget(self.jump_button)
+        self.output.verticalScrollBar().valueChanged.connect(self._update_jump_button)
+        return footer
 
     def create_tools(self) -> list[QLayout | QWidget]:
         return [self.session_button, self.options_btn]
@@ -181,6 +185,7 @@ class ConsoleTabContent(QWidget):
             self._known_logs = logs
             self._refresh_sessions(follow_newest)
         self._read_new_output()
+        self._update_test_status()
 
     def show_log(self, path: Path) -> None:
         self._poll()
@@ -194,6 +199,19 @@ class ConsoleTabContent(QWidget):
         logs_dir = paths.logs_dir()
         logs_dir.mkdir(parents=True, exist_ok=True)
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(logs_dir)))
+
+    def _open_log(self) -> None:
+        if self._log_path is not None:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(self._log_path)))
+
+    def _html_report(self) -> Path | None:
+        if self._log_path is None:
+            return None
+        return html_report(launcher.test_report_dir(self._log_path))
+
+    def _open_report(self) -> None:
+        if report := self._html_report():
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(report)))
 
     def _refresh_sessions(self, follow_newest: bool) -> None:
         current = self._log_path
@@ -213,11 +231,15 @@ class ConsoleTabContent(QWidget):
                 group.setFlags(group.flags() & ~Qt.ItemFlag.ItemIsSelectable)
                 if source.kind == "project":
                     group.setToolTip(0, source.identity)
+                    group.setData(
+                        0, SESSION_PROJECT_DIR_ROLE, Path(source.identity).parent
+                    )
                 self._group_items[key] = group
                 for session in sessions:
                     label = f"{session.timestamp:%Y-%m-%d %H:%M:%S} · {session.source.activity}"
                     child = QTreeWidgetItem(group, [label])
                     child.setData(0, Qt.ItemDataRole.UserRole, session.path)
+                    child.setData(0, SESSION_ACTIVITY_ROLE, session.source.activity)
                     child.setToolTip(0, session.path.name)
                     self._session_items[session.path] = child
                 group.setExpanded(key in expanded)
@@ -265,16 +287,21 @@ class ConsoleTabContent(QWidget):
         if path == self._log_path:
             return
         self._log_path = path
+        self.output.project_dir = (
+            group.data(0, SESSION_PROJECT_DIR_ROLE) if group is not None else None
+        )
+        self.highlighter.set_activity(
+            item.data(0, SESSION_ACTIVITY_ROLE) if item is not None else ""
+        )
         self._offset = 0
         self._decoder.reset()
         self._partial = ""
-        self._lines.clear()
-        self.output.clear()
-        self._read_new_output()
+        self._clear_view()
+        self._read_new_output(live=False)
+        self._update_test_status()
 
-    def _read_new_output(self) -> None:
+    def _read_new_output(self, *, live: bool = True) -> None:
         if self._log_path is None:
-            self._update_stats()
             return
         try:
             with open(self._log_path, "rb") as f:
@@ -288,30 +315,82 @@ class ConsoleTabContent(QWidget):
 
         text = self._partial + self._decoder.decode(data)
         *complete, self._partial = text.split("\n")
-        new_lines = [ANSI_RE.sub("", line).rstrip("\r") for line in complete]
+        new_lines = [self.highlighter.plain_text(line) for line in complete]
         self._lines.extend(new_lines)
-        self._append([line for line in new_lines if self._matches(line)])
+        self._append([line for line in new_lines if self._matches(line)], live=live)
         self._update_stats()
 
     def _matches(self, line: str) -> bool:
         return not self._filter or self._filter in line.lower()
 
-    def _append(self, lines: list[str]) -> None:
+    def _append(self, lines: list[str], *, live: bool = False) -> None:
         if not lines:
             return
+        bar = self.output.verticalScrollBar()
+        previous_value = bar.value()
+        was_at_end = previous_value == bar.maximum()
+        following = was_at_end and self.auto_scroll_action.isChecked()
         self.output.appendPlainText("\n".join(lines))
-        if self.auto_scroll_action.isChecked():
-            bar = self.output.verticalScrollBar()
-            bar.setValue(bar.maximum())
+        if following:
+            self._jump_to_latest()
+        else:
+            if was_at_end:
+                bar.setValue(previous_value)
+            if live and bar.value() < bar.maximum():
+                self._pending_output = True
+            self._update_jump_button()
+
+    def _jump_to_latest(self) -> None:
+        bar = self.output.verticalScrollBar()
+        bar.setValue(bar.maximum())
+        self._update_jump_button()
+
+    def _update_jump_button(self) -> None:
+        bar = self.output.verticalScrollBar()
+        if bar.value() == bar.maximum():
+            self._pending_output = False
+        self.jump_button.setVisible(self._pending_output)
+
+    def _navigate_issue(self, *, forward: bool) -> None:
+        document = self.output.document()
+        current = self.output.textCursor().block()
+        block = current
+        for _ in range(document.blockCount()):
+            block = block.next() if forward else block.previous()
+            if not block.isValid():
+                block = document.firstBlock() if forward else document.lastBlock()
+            text = block.text()
+            if ERROR_RE.match(text) or WARNING_RE.match(text):
+                cursor = QTextCursor(block)
+                cursor.movePosition(
+                    QTextCursor.MoveOperation.EndOfBlock,
+                    QTextCursor.MoveMode.KeepAnchor,
+                )
+                self.output.setTextCursor(cursor)
+                self.output.centerCursor()
+                self.output.setFocus()
+                return
+
+    def _update_test_status(self) -> None:
+        status = (
+            launcher.test_status(self._log_path) if self._log_path is not None else None
+        )
+        self.test_status_label.setText(status or "")
+        self.test_status_label.setVisible(status is not None)
 
     def _set_filter(self, text: str) -> None:
         self._filter = text.lower()
+        self._pending_output = False
         self.output.clear()
         self._append([line for line in self._lines if self._matches(line)])
+        self._update_jump_button()
+        self._update_stats()
 
     def _clear_view(self) -> None:
+        self._pending_output = False
         self._lines.clear()
         self.output.clear()
+        self._update_jump_button()
         self._update_stats()
 
     def _update_stats(self) -> None:
@@ -320,3 +399,7 @@ class ConsoleTabContent(QWidget):
         self.stats_label.setText(
             f"Lines: {len(self._lines)} | Errors: {errors} | Warnings: {warnings}"
         )
+        has_issues = bool(errors or warnings)
+        self.previous_issue.setEnabled(has_issues)
+        self.next_issue.setEnabled(has_issues)
+        self.open_log_action.setEnabled(self._log_path is not None)

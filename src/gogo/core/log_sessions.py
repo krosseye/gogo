@@ -3,9 +3,22 @@ import re
 from collections import defaultdict
 from dataclasses import asdict, dataclass
 from datetime import datetime
+from enum import StrEnum
 from pathlib import Path
 
 from godotkit.engine import GodotVersion
+from PySide6.QtCore import QIODevice, QSaveFile
+
+
+class TestStatus(StrEnum):
+    BUILDING = "Building C# tests"
+    RUNNING = "Running"
+    PASSED = "Passed"
+    FAILED = "Failed"
+    WARNINGS = "Finished with warnings"
+    NO_TESTS = "No tests found"
+    INCOMPLETE = "Could not complete the run"
+    SKIPPED = "All tests skipped"
 
 
 @dataclass(frozen=True)
@@ -14,6 +27,7 @@ class LogSource:
     identity: str
     name: str
     activity: str
+    test_status: TestStatus | None = None
 
     @property
     def key(self) -> tuple[str, str]:
@@ -43,7 +57,12 @@ def engine_source(version: str) -> LogSource:
 
 def write_source(path: Path, source: LogSource) -> None:
     """Write grouping details alongside the session's text log."""
-    path.with_suffix(".json").write_text(json.dumps(asdict(source)), encoding="utf-8")
+    data = json.dumps(asdict(source)).encode("utf-8")
+    output = QSaveFile(str(path.with_suffix(".json")))
+    if not output.open(QIODevice.OpenModeFlag.WriteOnly):
+        raise OSError(output.errorString())
+    if output.write(data) != len(data) or not output.commit():
+        raise OSError(output.errorString())
 
 
 def filename_label(label: str) -> str:
@@ -75,7 +94,12 @@ def _read_source(path: Path) -> LogSource | None:
         and isinstance(name, str)
         and isinstance(activity, str)
     ):
-        return LogSource(kind, identity, name, activity)
+        raw_status = data.get("test_status")
+        try:
+            status = TestStatus(raw_status) if isinstance(raw_status, str) else None
+        except ValueError:
+            status = None
+        return LogSource(kind, identity, name, activity, status)
     return None
 
 

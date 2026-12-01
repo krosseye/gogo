@@ -272,8 +272,8 @@ class ProjectListItem(QWidget):
                 binary,
                 self.project.file_path,
                 self._name,
-                runner.arguments(self.project.dir_path, version),
-                runner_name=runner.name,
+                runner,
+                version,
             )
         except (OSError, ValueError) as error:
             QMessageBox.warning(self, "Cannot Run Tests", str(error))
