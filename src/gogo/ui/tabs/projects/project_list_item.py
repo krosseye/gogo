@@ -27,7 +27,6 @@ from gogo.ui.components.elided_label import ElidedLabel
 from gogo.ui.components.emblem_widget import EmblemWidget
 from gogo.ui.components.sliding_label import SlidingLabel
 from gogo.ui.components.version_selector import choose_engine_version
-from gogo.ui.dialogs.disk_usage import ProjectDiskUsageDialog
 from gogo.ui.dialogs.install_engine import install_engine, installed_binary
 from gogo.ui.dialogs.project_properties.dialog import ProjectPropertiesDialog
 from gogo.ui.graphics.icon_generator import IconGenerator
@@ -301,6 +300,11 @@ class ProjectListItem(QWidget):
                     "Configure GUT or GdUnit4 to run this project's tests."
                 )
 
+        project_properties_action = menu.addAction(
+            KQIcon("gear", style=IconStyle.REGULAR).pixmap(24), "Project Properties..."
+        )
+        project_properties_action.triggered.connect(self._show_project_properties)
+
         menu.addSeparator()
 
         favourite_action_text = (
@@ -309,20 +313,6 @@ class ProjectListItem(QWidget):
         favourite_action = menu.addAction(favourite_action_text)
         favourite_action.setIcon(QIcon.fromTheme("emblem-favorite"))
         favourite_action.triggered.connect(self._toggle_favourite)
-
-        menu.addSeparator()
-
-        remove_action = menu.addAction("Delete Project...")
-        remove_action.setToolTip("Delete the project folder")
-        remove_action.setIcon(QIcon.fromTheme("edit-delete"))
-        remove_action.triggered.connect(self.delete_requested.emit)
-
-        forget_action = menu.addAction("Forget Project...")
-        forget_action.setToolTip("Remove from the list. Files stay on disk.")
-        forget_action.setIcon(KQIcon("eye-slash", style=IconStyle.REGULAR).pixmap(24))
-        forget_action.triggered.connect(self.forget_requested.emit)
-
-        menu.addSeparator()
 
         open_folder_action = menu.addAction("Open in File Manager")
         open_folder_action.setIcon(QIcon.fromTheme("folder-open"))
@@ -336,19 +326,15 @@ class ProjectListItem(QWidget):
 
         menu.addSeparator()
 
-        tools_menu = menu.addMenu(
-            KQIcon("wrench", style=IconStyle.REGULAR).pixmap(24), "Tools"
-        )
+        forget_action = menu.addAction("Forget Project...")
+        forget_action.setToolTip("Remove from the list. Files stay on disk.")
+        forget_action.setIcon(KQIcon("eye-slash", style=IconStyle.REGULAR).pixmap(24))
+        forget_action.triggered.connect(self.forget_requested.emit)
 
-        project_properties_action = tools_menu.addAction(
-            KQIcon("gear", style=IconStyle.REGULAR).pixmap(24), "Project Properties..."
-        )
-        project_properties_action.triggered.connect(self._show_project_properties)
-
-        disk_usage_action = tools_menu.addAction(
-            KQIcon("chart-pie", style=IconStyle.REGULAR).pixmap(24), "Disk Usage..."
-        )
-        disk_usage_action.triggered.connect(self._show_disk_usage)
+        remove_action = menu.addAction("Delete Project...")
+        remove_action.setToolTip("Delete the project folder")
+        remove_action.setIcon(QIcon.fromTheme("edit-delete"))
+        remove_action.triggered.connect(self.delete_requested.emit)
 
     def _show_project_properties(self):
         dialog = ProjectPropertiesDialog(self.project, self)
@@ -385,10 +371,6 @@ class ProjectListItem(QWidget):
     @property
     def _name(self) -> str:
         return self.project.name or projects.UNNAMED_PROJECT
-
-    def _show_disk_usage(self):
-        dialog = ProjectDiskUsageDialog(self.project.file_path.parent)
-        dialog.exec()
 
     def _toggle_favourite(self):
         self.is_favourite = not self.is_favourite
