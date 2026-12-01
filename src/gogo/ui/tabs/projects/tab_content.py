@@ -241,10 +241,10 @@ class ProjectsTabContent(QFrame):
             if not selected_version_name:
                 return
 
-            projects.add(project_path)
             gdk_project.parse.set_engine_version(
                 project_path, GodotVersion.parse(selected_version_name)
             )
+            projects.add(project_path)
             self.load_projects()
 
         except Exception as e:

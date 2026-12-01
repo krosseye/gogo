@@ -15,10 +15,10 @@ from gogo.ui.graphics.icon_generator import IconGenerator
 
 
 class VersionEntry(NamedTuple):
-    """Container for version data to ensure type safety during sorting."""
+    """An installed version and the name used to look it up."""
 
     name: str
-    obj: GodotVersion
+    version: GodotVersion
     is_default: bool
 
 
@@ -47,10 +47,10 @@ class VersionSelector(QComboBox):
         items.sort(key=lambda x: not x.is_default)  # list_installed is newest first
 
         for item in items:
-            display_name = item.obj.display_name
+            display_name = item.version.display_name
             if item.is_default:
                 display_name += " [Default]"
-            icon = IconGenerator.get_version_pin(item.name, 16)
+            icon = IconGenerator.get_version_pin(item.version, 16)
             self.addItem(icon, display_name, userData=item.name)
 
     def get_selected_version(self) -> str | None:

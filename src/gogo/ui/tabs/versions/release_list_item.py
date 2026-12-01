@@ -98,7 +98,7 @@ class ReleaseListItem(QWidget):
         icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         icon_label.setFixedWidth(50)
         icon_label.setPixmap(
-            IconGenerator.get_version_icon(str(self.version)).scaled(
+            IconGenerator.get_version_icon(self.version).scaled(
                 48,
                 48,
                 Qt.AspectRatioMode.KeepAspectRatio,

@@ -1,12 +1,13 @@
 import hashlib
 import logging
 
+from godotkit.engine import GodotVersion
 from kq_icon_engine import FillMode, KQCustomIcon
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QBrush, QColor, QImage, QLinearGradient, QPainter, QPixmap
 
 from gogo.core.constants import GODOT_ICON_PATH
-from gogo.ui.graphics.string_to_qcolor import string_to_qcolor
+from gogo.ui.graphics.string_to_qcolor import version_to_qcolor
 
 logger = logging.getLogger(__name__)
 
@@ -109,7 +110,7 @@ class _ProjectIconGenerator:
 
 
 class IconGenerator:
-    """Icons generated deterministically from a seed string."""
+    """Generate icons for projects and Godot releases."""
 
     @staticmethod
     def get_project_icon(seed: str, size: int = 64) -> QPixmap:
@@ -121,18 +122,18 @@ class IconGenerator:
         return QPixmap.fromImage(image)
 
     @staticmethod
-    def get_version_pin(seed: str, size: int = 18) -> QPixmap:
-        """A small Godot logo tinted by the version string."""
-        color = string_to_qcolor(seed)
+    def get_version_pin(version: GodotVersion, size: int = 18) -> QPixmap:
+        """Return a small Godot logo tinted with the release colour."""
+        color = version_to_qcolor(version)
         return KQCustomIcon(GODOT_ICON_PATH, color, FillMode.GRADIENT).pixmap(size)
 
     @staticmethod
-    def get_version_icon(seed: str, size: int = 64) -> QPixmap:
-        """The Godot logo on a rounded tile coloured by the version string."""
+    def get_version_icon(version: GodotVersion, size: int = 64) -> QPixmap:
+        """Return the Godot logo on a rounded tile in the release colour."""
         pixmap = QPixmap(size, size)
         pixmap.fill(Qt.GlobalColor.transparent)
 
-        base_color = string_to_qcolor(seed)
+        base_color = version_to_qcolor(version)
 
         gradient = QLinearGradient(0, 0, 0, size)
         gradient.setColorAt(0.0, base_color.lighter(115))

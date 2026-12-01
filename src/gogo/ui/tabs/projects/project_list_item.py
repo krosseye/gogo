@@ -162,7 +162,11 @@ class ProjectListItem(QWidget):
     def start_project(self):
         """Open the project in its engine, offering to fix a missing engine."""
         engine_version = self.project.engine_version
-        binary_path = installed_binary(engine_version) if engine_version else None
+        if engine_version is None:
+            self._choose_project_engine()
+            return
+
+        binary_path = installed_binary(engine_version)
         if not binary_path:
             self._resolve_missing_engine(engine_version)
             return
@@ -185,24 +189,20 @@ class ProjectListItem(QWidget):
         elif config.get("minimize_on_project_open"):
             self.window().showMinimized()
 
-    def _resolve_missing_engine(self, engine_version: GodotVersion | None) -> None:
+    def _resolve_missing_engine(self, engine_version: GodotVersion) -> None:
         """Offer to install the project's engine or switch it to an installed one."""
         installed = list(engines.list_installed())
         box = QMessageBox(self.window())
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle("Engine Not Installed")
-        if engine_version:
-            box.setText(
-                f"{self._name} uses Godot {engine_version.display_name}, "
-                "which isn't installed."
-            )
-            install_btn = box.addButton(
-                f"Install Godot {engine_version.display_name}",
-                QMessageBox.ButtonRole.AcceptRole,
-            )
-        else:
-            box.setText(f"{self._name} has no engine version set.")
-            install_btn = None
+        box.setText(
+            f"{self._name} uses Godot {engine_version.display_name}, "
+            "which isn't installed."
+        )
+        install_btn = box.addButton(
+            f"Install Godot {engine_version.display_name}",
+            QMessageBox.ButtonRole.AcceptRole,
+        )
         other_btn = (
             box.addButton("Use Another Version...", QMessageBox.ButtonRole.ActionRole)
             if installed
@@ -211,23 +211,35 @@ class ProjectListItem(QWidget):
         box.addButton(QMessageBox.StandardButton.Cancel)
         box.exec()
 
-        if box.clickedButton() is install_btn and engine_version:
+        clicked_button = box.clickedButton()
+        if clicked_button is install_btn:
 
             def after_install(installed_ok: bool) -> None:
                 if installed_ok:
                     self.start_project()
 
             install_engine(self, engine_version, after_install)
-        elif box.clickedButton() is other_btn:
-            choice = choose_engine_version(
-                self.window(),
-                "Choose Engine Version",
-                f"Open {self._name} with:",
-            )
-            if choice:
-                self.project.engine_version = GodotVersion.parse(choice)
-                self._refresh_meta()
-                self.start_project()
+        elif other_btn is not None and clicked_button is other_btn:
+            self._choose_project_engine()
+
+    def _choose_project_engine(self) -> None:
+        """Save the user's engine choice before opening the project."""
+        prompt = f"Choose a Godot version for {self._name}."
+        if compatibility := self.project.compatibility_version:
+            prompt += f"\n\nProject compatibility: Godot {compatibility.display_name}"
+
+        choice = choose_engine_version(self.window(), "Choose Engine Version", prompt)
+        if choice is None:
+            return
+
+        try:
+            self.project.engine_version = GodotVersion.parse(choice)
+        except OSError as error:
+            QMessageBox.warning(self, "Cannot Save Engine Version", str(error))
+            return
+
+        self._refresh_meta()
+        self.start_project()
 
     def contextMenuEvent(self, event: QContextMenuEvent):
         menu = QMenu(self)
@@ -297,8 +309,11 @@ class ProjectListItem(QWidget):
     def _version_badge(self) -> tuple[str, QPixmap]:
         """Text and icon of the engine version badge."""
         version = self.project.engine_version
-        text = version.display_name if version else "None"
-        return text, IconGenerator.get_version_pin(str(version))
+        if version is None:
+            neutral_color = self.palette().windowText().color()
+            icon = KQCustomIcon(GODOT_ICON_PATH, neutral_color).pixmap(18)
+            return "No engine assigned", icon
+        return version.display_name, IconGenerator.get_version_pin(version)
 
     def _refresh_meta(self):
         self.version_emblem.set_content(*self._version_badge())
