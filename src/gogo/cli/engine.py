@@ -240,5 +240,8 @@ def engine_default(
             f"Godot {name} isn't installed. Install it with: gogo engine install {name}"
         )
 
-    engines.set_default(engine_path)
+    try:
+        engines.set_default(engine_path)
+    except (OSError, ValueError) as e:
+        print_error(f"Couldn't set the default engine: {e}")
     print_success(f"Default engine set to {name}.")

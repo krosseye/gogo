@@ -3,7 +3,9 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QStandardPaths
+from PySide6.QtCore import QIODevice, QLockFile, QSaveFile, QStandardPaths
+
+from gogo.core.paths import default_versions_dir
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +27,8 @@ class Config:
             "font_size": 9,
             "reduced_motion": False,
             "project_open_action": "minimize",
+            "engine_install_path": str(default_versions_dir()),
+            "default_engine_version": None,
             "default_project_path": str(
                 Path(
                     QStandardPaths.writableLocation(
@@ -75,16 +79,40 @@ class Config:
 
         self.user_config[key] = value
 
-    def save(self):
-        """Save user config to file"""
+    def save(self, changes: dict[str, Any] | None = None) -> None:
+        """Save settings atomically and publish new values after the write succeeds."""
         if self.config_path is None or self.user_config is None:
             raise RuntimeError(
                 "Config file path or user config not set. Call set_config_file first."
             )
 
-        self.config_path.parent.mkdir(parents=True, exist_ok=True)  # first run
-        with open(self.config_path, "w") as f:
-            json.dump(self.user_config, f, indent=4)
+        self.config_path.parent.mkdir(parents=True, exist_ok=True)
+        lock = QLockFile(f"{self.config_path}.lock")
+        if not lock.tryLock(0):
+            raise OSError("Could not lock the settings file.")
+        try:
+            values = (
+                self.user_config
+                if changes is None
+                else {**self._load_user_config(), **changes}
+            )
+            data = json.dumps(values, indent=4).encode("utf-8")
+            output = QSaveFile(str(self.config_path))
+            if not output.open(QIODevice.OpenModeFlag.WriteOnly):
+                raise OSError(output.errorString())
+            if output.write(data) != len(data):
+                output.cancelWriting()
+                raise OSError(output.errorString())
+            if not output.commit():
+                raise OSError(output.errorString())
+            self.user_config = values
+        finally:
+            lock.unlock()
+
+    def reload(self) -> None:
+        """Refresh settings from disk when another process may have changed them."""
+        if self.has_config():
+            self.user_config = self._load_user_config()
 
     def __getitem__(self, key: str) -> Any:
         return self.get(key)

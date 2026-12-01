@@ -1,4 +1,3 @@
-import shutil
 import webbrowser
 from collections.abc import Callable
 from datetime import datetime
@@ -208,7 +207,7 @@ class ReleaseListItem(QWidget):
             == QMessageBox.StandardButton.Yes
         ):
             try:
-                shutil.rmtree(self.source)
+                engines.uninstall(Path(self.source))
                 install_events.changed.emit()
                 self.on_change()
             except Exception as e:
@@ -219,7 +218,11 @@ class ReleaseListItem(QWidget):
                 )
 
     def _set_default(self) -> None:
-        engines.set_default(Path(self.source))
+        try:
+            engines.set_default(Path(self.source))
+        except (OSError, ValueError) as error:
+            QMessageBox.warning(self, "Could Not Set Default Engine", str(error))
+            return
         self.on_change()
 
     def _add_remote_actions(self, menu: QMenu) -> None:

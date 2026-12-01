@@ -20,9 +20,18 @@ def cache_dir() -> Path:
     return data_dir() / "cache"
 
 
-def versions_dir() -> Path:
-    """Installed engines, one folder per version."""
+def default_versions_dir() -> Path:
+    """The built-in location for installed engines."""
     return data_dir() / "versions"
+
+
+def versions_dir() -> Path:
+    """The active location for installed engines, one folder per version."""
+    from gogo.core.config import config
+
+    if config.has_config():
+        return Path(config["engine_install_path"])
+    return default_versions_dir()
 
 
 def logs_dir() -> Path:
@@ -32,7 +41,3 @@ def logs_dir() -> Path:
 
 def projects_file() -> Path:
     return data_dir() / "projects.json"
-
-
-def default_engine_file() -> Path:
-    return data_dir() / "default_engine.txt"

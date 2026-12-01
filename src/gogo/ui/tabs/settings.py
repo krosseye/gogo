@@ -5,7 +5,7 @@ from typing import Any
 
 from kq_icon_engine import IconStyle, KQIcon
 from PySide6.QtCore import QProcess, QSize, Qt
-from PySide6.QtGui import QFont, QIcon
+from PySide6.QtGui import QCloseEvent, QFont, QIcon
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMessageBox,
+    QProgressDialog,
     QPushButton,
     QScrollArea,
     QSpinBox,
@@ -25,14 +26,25 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from gogo.core import engines, paths
 from gogo.core.config import config
 from gogo.core.constants import THEME_OPTIONS
 from gogo.ui.appearance import apply_appearance
+from gogo.ui.components.worker import Worker
+from gogo.ui.dialogs.install_engine import install_events
 from gogo.ui.motion import system_prefers_reduced_motion
 
 LIVE_APPEARANCE_KEYS = {"theme", "font_family", "font_size"}
 # Read once when the window is built (tab transitions, navbar buttons).
 RESTART_REQUIRED_KEYS = {"reduced_motion"}
+
+
+class _EngineTransferProgress(QProgressDialog):
+    def reject(self) -> None:
+        pass
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        event.ignore()
 
 
 class BaseSettingField(ABC):
@@ -328,6 +340,14 @@ class SettingsTabContent(QWidget):
                 tooltip="Where new projects are created",
                 group="Paths",
             ),
+            PathField(
+                key="engine_install_path",
+                label="Godot installations folder:",
+                default=config.default_config["engine_install_path"],
+                placeholder="Choose an empty folder",
+                tooltip="Where gogo installs and looks for Godot engines",
+                group="Paths",
+            ),
         ]
 
     def _create_settings_card(self, title: str) -> tuple[QFrame, QFormLayout]:
@@ -430,8 +450,14 @@ class SettingsTabContent(QWidget):
 
     def _apply_changes(self):
         """Validate, save, and apply what can be applied live."""
+        current = config.copy()
+        changes = {f.key: f.get_value() for f in self.fields if f.has_changed(current)}
         for field in self.fields:
-            if isinstance(field, PathField):
+            if (
+                isinstance(field, PathField)
+                and field.key in changes
+                and field.key != "engine_install_path"
+            ):
                 new_path = field.get_value()
                 if new_path and not Path(new_path).is_dir():
                     QMessageBox.warning(
@@ -442,14 +468,106 @@ class SettingsTabContent(QWidget):
                     )
                     return
 
-        current = config.copy()
-        changed = {f.key for f in self.fields if f.has_changed(current)}
-        for field in self.fields:
-            if not field.locked:
-                config[field.key] = field.get_value()
+        try:
+            if "engine_install_path" in changes:
+                source = paths.versions_dir().resolve()
+                folder = changes["engine_install_path"].strip()
+                if not folder:
+                    raise ValueError("Choose a folder for Godot installations.")
+                destination = engines.installation_destination(source, Path(folder))
+                if destination != source:
+                    self._change_engine_folder(source, destination, changes)
+                    return
+                del changes["engine_install_path"]
+            config.save(changes)
+        except (OSError, RuntimeError, ValueError) as error:
+            QMessageBox.warning(self, "Could Not Save Settings", str(error))
+            return
+        self._settings_saved(set(changes))
 
-        config.save()
-        self._update_apply_button_state()
+    def _change_engine_folder(
+        self, source: Path, destination: Path, changes: dict[str, Any]
+    ) -> None:
+        installed = engines.list_installed(strict=True)
+        move = False
+        if installed:
+            prompt = QMessageBox(
+                QMessageBox.Icon.Question,
+                "Change Godot Installations Folder",
+                f"Use this folder for Godot installations?\n\n{destination}",
+                parent=self,
+            )
+            prompt.setTextFormat(Qt.TextFormat.PlainText)
+            prompt.setInformativeText(
+                "Move installed engines to keep them available. "
+                f"Starting fresh leaves the old files in:\n{source}"
+            )
+            move_button = prompt.addButton(
+                "Move installed engines", QMessageBox.ButtonRole.AcceptRole
+            )
+            fresh_button = prompt.addButton(
+                "Start fresh", QMessageBox.ButtonRole.ActionRole
+            )
+            prompt.addButton(QMessageBox.StandardButton.Cancel)
+            prompt.setDefaultButton(move_button)
+            prompt.exec()
+            clicked = prompt.clickedButton()
+            if clicked not in (move_button, fresh_button):
+                return
+            move = clicked is move_button
+
+        dialog = _EngineTransferProgress(
+            "Preparing Godot installations folder…", "", 0, 0, self.window()
+        )
+        dialog.setWindowTitle("Changing Godot Installations Folder")
+        dialog.setWindowModality(Qt.WindowModality.ApplicationModal)
+        dialog.setWindowFlag(Qt.WindowType.WindowCloseButtonHint, False)
+        dialog.setMinimumDuration(0)
+        dialog.setAutoClose(False)
+        dialog.setAutoReset(False)
+
+        def transfer(worker: Worker) -> list[Path]:
+            return engines.change_installation_folder(
+                source, destination, installed, move, changes, worker.progress.emit
+            )
+
+        def update_progress(text: str, done: int, total: int) -> None:
+            dialog.setLabelText(text)
+            dialog.setRange(0, total)
+            dialog.setValue(done)
+
+        def on_finished() -> None:
+            dialog.hide()
+            dialog.deleteLater()
+            self._update_apply_button_state()
+            if failure:
+                QMessageBox.warning(
+                    self, "Could Not Change Installations Folder", failure[0]
+                )
+                return
+            install_events.changed.emit()
+            if leftovers:
+                QMessageBox.warning(
+                    self,
+                    "Old Engine Copies Remain",
+                    "The new folder is active. gogo could not fully remove these old copies:\n\n"
+                    + "\n".join(map(str, leftovers)),
+                )
+            self._settings_saved(set(changes))
+
+        failure: list[str] = []
+        leftovers: list[Path] = []
+        worker = Worker(transfer, dialog)
+        worker.progress.connect(update_progress)
+        worker.succeeded.connect(leftovers.extend)
+        worker.failed.connect(failure.append)
+        worker.finished.connect(on_finished)
+        self.apply_button.setEnabled(False)
+        dialog.show()
+        worker.start()
+
+    def _settings_saved(self, changed: set[str]) -> None:
+        self._load_config_values()
         if changed & LIVE_APPEARANCE_KEYS:
             apply_appearance()
         if changed & RESTART_REQUIRED_KEYS:
