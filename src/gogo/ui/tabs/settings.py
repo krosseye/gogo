@@ -332,6 +332,13 @@ class SettingsTabContent(QWidget):
                 tooltip="Choose what gogo does after launching a project",
                 group="Behaviour",
             ),
+            CheckboxField(
+                key="remember_window_geometry",
+                label="Remember window size and position:",
+                default=config.default_config["remember_window_geometry"],
+                tooltip="Restore the main window when gogo starts",
+                group="Behaviour",
+            ),
             PathField(
                 key="default_project_path",
                 label="Default project path:",
@@ -575,9 +582,13 @@ class SettingsTabContent(QWidget):
 
     @staticmethod
     def restart_app():
-        QApplication.processEvents()
-        QProcess.startDetached(*SettingsTabContent.restart_command())
-        QApplication.quit()
+        app = QApplication.instance()
+        if app is None:
+            return
+        command = SettingsTabContent.restart_command()
+        # Start the replacement after the existing shutdown callbacks save the window.
+        app.aboutToQuit.connect(lambda: QProcess.startDetached(*command))
+        app.quit()
 
     @staticmethod
     def restart_command() -> tuple[str, list[str]]:

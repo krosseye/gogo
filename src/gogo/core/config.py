@@ -27,6 +27,7 @@ class Config:
             "font_size": 9,
             "reduced_motion": False,
             "project_open_action": "minimize",
+            "remember_window_geometry": True,
             "engine_install_path": str(default_versions_dir()),
             "default_engine_version": None,
             "default_project_path": str(

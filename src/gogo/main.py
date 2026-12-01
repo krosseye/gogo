@@ -4,7 +4,9 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import (
+    QByteArray,
     QCoreApplication,
+    QSettings,
     QStandardPaths,
     QTimer,
 )
@@ -22,6 +24,7 @@ TARGET_WIDTH_RATIO = 2.5
 TARGET_HEIGHT_RATIO = 2.0
 MAX_SIZE_RATIO = 0.9
 MIN_WIDTH, MIN_HEIGHT = 590, 500
+WINDOW_GEOMETRY_KEY = "window/geometry"
 
 
 def setup_metadata() -> None:
@@ -67,6 +70,15 @@ def create_main_window(app: QApplication) -> QMainWindow:
     from gogo.ui.main_window import MainWindow
 
     app.setWindowIcon(QIcon(constants.APP_ICON_PATH))
+    apply_appearance()  # before building widgets, so they start with the final font/style
+    window = MainWindow()
+    window.setMinimumSize(MIN_WIDTH, MIN_HEIGHT)
+    app.aboutToQuit.connect(lambda: save_window_geometry(window))
+
+    if config["remember_window_geometry"]:
+        geometry = QSettings().value(WINDOW_GEOMETRY_KEY)
+        if isinstance(geometry, QByteArray) and window.restoreGeometry(geometry):
+            return window
 
     screen = app.primaryScreen()
     geo = screen.availableGeometry()
@@ -81,15 +93,20 @@ def create_main_window(app: QApplication) -> QMainWindow:
     final_w = max(MIN_WIDTH, min(target_w, max_w))
     final_h = max(MIN_HEIGHT, min(target_h, max_h))
 
-    apply_appearance()  # before building widgets, so they start with the final font/style
-    window = MainWindow()
     window.resize(final_w, final_h)
     window.move(
-        (screen_w - final_w) // 2,
-        (screen_h - final_h) // 2,
+        geo.left() + (screen_w - final_w) // 2,
+        geo.top() + (screen_h - final_h) // 2,
     )
-    window.setMinimumSize(MIN_WIDTH, MIN_HEIGHT)
     return window
+
+
+def save_window_geometry(window: QMainWindow) -> None:
+    """Save the main window's geometry on a normal exit when enabled."""
+    if config["remember_window_geometry"]:
+        settings = QSettings()
+        settings.setValue(WINDOW_GEOMETRY_KEY, window.saveGeometry())
+        settings.sync()
 
 
 def main() -> None:
