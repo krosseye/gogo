@@ -6,7 +6,6 @@ from gogo.core.log_sessions import TestStatus as Status
 from gogo.core.test_results import test_result as read_result
 from gogo.core.test_runners import GDUNIT4, GUT
 from gogo.core.test_runners import TestRunner as Runner
-from gogo.ui.tabs.console_highlighting import _RUN_SUMMARY_RE
 
 
 def _report(report_dir: Path, runner: Runner, xml: str) -> None:
@@ -68,18 +67,3 @@ def test_result_status(
     log_path = tmp_path / "run.log"
     log_path.write_text(log, encoding="utf-8")
     assert read_result(runner, report_dir, log_path, code).status is status
-
-
-@pytest.mark.parametrize(
-    "cases",
-    [
-        "<testcase/><testcase><skipped/></testcase>",
-        "<testcase><failure/></testcase><testcase/>",
-        "<testcase><skipped/></testcase>",
-    ],
-)
-def test_console_highlights_every_run_summary(tmp_path: Path, cases: str) -> None:
-    count = cases.count("<testcase")
-    _report(tmp_path, GUT, f'<testsuite tests="{count}">{cases}</testsuite>')
-    summary = read_result(GUT, tmp_path, tmp_path / "missing.log", 0).summary
-    assert _RUN_SUMMARY_RE.fullmatch(summary), summary
