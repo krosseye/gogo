@@ -271,8 +271,9 @@ class ProjectListItem(QWidget):
             log_path = launcher.start_tests(
                 binary,
                 self.project.file_path,
-                f"{self._name} ({runner.name} tests)",
+                self._name,
                 runner.arguments(self.project.dir_path, version),
+                runner_name=runner.name,
             )
         except (OSError, ValueError) as error:
             QMessageBox.warning(self, "Cannot Run Tests", str(error))

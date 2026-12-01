@@ -1,10 +1,10 @@
 import codecs
 import re
-from collections import deque
+from collections import Counter, deque
 from pathlib import Path
 
 from kq_icon_engine import IconStyle, KQIcon
-from PySide6.QtCore import QTimer, QUrl
+from PySide6.QtCore import QSignalBlocker, Qt, QTimer, QUrl
 from PySide6.QtGui import (
     QColor,
     QDesktopServices,
@@ -16,18 +16,22 @@ from PySide6.QtGui import (
     QTextCharFormat,
 )
 from PySide6.QtWidgets import (
-    QComboBox,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QLayout,
     QMenu,
     QPlainTextEdit,
     QPushButton,
+    QTreeWidget,
+    QTreeWidgetItem,
     QVBoxLayout,
     QWidget,
+    QWidgetAction,
 )
 
 from gogo.core import launcher, paths
+from gogo.core.log_sessions import group_sessions
 from gogo.ui.components.search_bar import SearchBarWidget
 
 POLL_INTERVAL_MS = 500
@@ -68,7 +72,7 @@ class GodotLogHighlighter(QSyntaxHighlighter):
 class ConsoleTabContent(QWidget):
     """Tails the engine log of the selected launch session."""
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self._log_path: Path | None = None
         self._offset = 0
@@ -76,6 +80,8 @@ class ConsoleTabContent(QWidget):
         self._partial = ""
         self._lines: deque[str] = deque(maxlen=MAX_LINES)
         self._known_logs: list[Path] = []
+        self._session_items: dict[Path, QTreeWidgetItem] = {}
+        self._group_items: dict[tuple[str, str], QTreeWidgetItem] = {}
         self._filter = ""
 
         self._build_ui()
@@ -114,13 +120,31 @@ class ConsoleTabContent(QWidget):
         stats.addStretch()
         layout.addLayout(stats)
 
-        self.session_combo = QComboBox()
-        self.session_combo.setMinimumContentsLength(24)
-        self.session_combo.setFixedHeight(32)
-        self.session_combo.setToolTip("Launch session")
-        self.session_combo.setPlaceholderText("No sessions yet")
-        self.session_combo.setEnabled(False)
-        self.session_combo.currentIndexChanged.connect(self._on_session_changed)
+        self.session_button = QPushButton("No sessions yet")
+        self.session_button.setAccessibleName("Log sessions")
+        self.session_button.setFixedHeight(32)
+        self.session_button.setMaximumWidth(250)
+        self.session_button.setEnabled(False)
+        self.session_menu = QMenu(self.session_button)
+        self.session_button.setMenu(self.session_menu)
+
+        self.session_tree = QTreeWidget()
+        self.session_tree.setFrameShape(QFrame.Shape.NoFrame)
+        self.session_tree.setStyleSheet(
+            "QTreeWidget { background-color: transparent; }"
+        )
+        self.session_tree.viewport().setAutoFillBackground(False)
+        self.session_tree.setAccessibleName("Log sessions")
+        self.session_tree.setHeaderHidden(True)
+        self.session_tree.setUniformRowHeights(True)
+        self.session_tree.setMinimumWidth(360)
+        self.session_tree.setFixedHeight(280)
+        self.session_tree.itemClicked.connect(self._activate_session)
+        self.session_tree.itemActivated.connect(self._activate_session)
+        tree_action = QWidgetAction(self.session_menu)
+        tree_action.setDefaultWidget(self.session_tree)
+        self.session_menu.addAction(tree_action)
+        self.session_menu.aboutToShow.connect(self._prepare_session_menu)
 
         self.options_btn = QPushButton("Options  ")
         self.options_btn.setIcon(KQIcon("funnel", style=IconStyle.REGULAR))
@@ -147,20 +171,23 @@ class ConsoleTabContent(QWidget):
         self._update_stats()
 
     def create_tools(self) -> list[QLayout | QWidget]:
-        return [self.session_combo, self.options_btn]
+        return [self.session_button, self.options_btn]
 
     def _poll(self) -> None:
         logs = launcher.list_logs()
         if logs != self._known_logs:
-            is_new_launch = bool(logs) and logs[0] not in self._known_logs
+            newest = next(iter(self._session_items), None)
+            follow_newest = self._log_path == newest
             self._known_logs = logs
-            self._refresh_sessions(follow_newest=is_new_launch)
+            self._refresh_sessions(follow_newest)
         self._read_new_output()
 
     def show_log(self, path: Path) -> None:
         self._poll()
-        if path in self._known_logs:
-            self.session_combo.setCurrentIndex(self._known_logs.index(path))
+        if item := self._session_items.get(path):
+            self.session_tree.setCurrentItem(item)
+            self.session_tree.scrollToItem(item)
+            self._select_log(path)
 
     @staticmethod
     def _open_logs_folder() -> None:
@@ -170,22 +197,71 @@ class ConsoleTabContent(QWidget):
 
     def _refresh_sessions(self, follow_newest: bool) -> None:
         current = self._log_path
-        self.session_combo.blockSignals(True)
-        self.session_combo.clear()
-        for path in self._known_logs:
-            self.session_combo.addItem(path.stem, path)
-        index = (
-            0
-            if follow_newest or current not in self._known_logs
-            else self._known_logs.index(current)
-        )
-        self.session_combo.setCurrentIndex(max(index, 0))
-        self.session_combo.setEnabled(bool(self._known_logs))
-        self.session_combo.blockSignals(False)
-        self._on_session_changed()
+        expanded = {key for key, item in self._group_items.items() if item.isExpanded()}
+        with QSignalBlocker(self.session_tree):
+            self.session_tree.clear()
+            self._group_items.clear()
+            self._session_items.clear()
+            groups = group_sessions(self._known_logs)
+            names = Counter(sessions[0].source.name for sessions in groups.values())
+            for key, sessions in groups.items():
+                source = sessions[0].source
+                title = source.name
+                if names[title] > 1 and source.kind == "project":
+                    title += f" · {Path(source.identity).parent.name}"
+                group = QTreeWidgetItem(self.session_tree, [title])
+                group.setFlags(group.flags() & ~Qt.ItemFlag.ItemIsSelectable)
+                if source.kind == "project":
+                    group.setToolTip(0, source.identity)
+                self._group_items[key] = group
+                for session in sessions:
+                    label = f"{session.timestamp:%Y-%m-%d %H:%M:%S} · {session.source.activity}"
+                    child = QTreeWidgetItem(group, [label])
+                    child.setData(0, Qt.ItemDataRole.UserRole, session.path)
+                    child.setToolTip(0, session.path.name)
+                    self._session_items[session.path] = child
+                group.setExpanded(key in expanded)
 
-    def _on_session_changed(self) -> None:
-        path = self.session_combo.currentData()
+            selected = next(iter(self._session_items), None)
+            if not follow_newest and current in self._session_items:
+                selected = current
+            if selected is not None:
+                item = self._session_items[selected]
+                self.session_tree.setCurrentItem(item)
+                self.session_tree.scrollToItem(item)
+        self._select_log(selected)
+
+    def _prepare_session_menu(self) -> None:
+        if self._log_path is not None and (
+            item := self._session_items.get(self._log_path)
+        ):
+            self.session_tree.setCurrentItem(item)
+            self.session_tree.scrollToItem(item)
+        QTimer.singleShot(0, self.session_tree.setFocus)
+
+    def _activate_session(self, item: QTreeWidgetItem) -> None:
+        if item.parent() is not None:
+            self._select_log(item.data(0, Qt.ItemDataRole.UserRole))
+            self.session_menu.close()
+
+    def _select_log(self, path: Path | None) -> None:
+        item = self._session_items[path] if path is not None else None
+        group = item.parent() if item is not None else None
+        title = (
+            f"{group.text(0)} · {item.text(0)}"
+            if group is not None and item is not None
+            else "No sessions yet"
+        )
+        self.session_button.setEnabled(item is not None)
+        self.session_button.setToolTip(title)
+        self.session_button.setAccessibleDescription(title)
+        self.session_button.setText(
+            self.session_button.fontMetrics().elidedText(
+                title,
+                Qt.TextElideMode.ElideRight,
+                self.session_button.maximumWidth() - 30,
+            )
+        )
         if path == self._log_path:
             return
         self._log_path = path
