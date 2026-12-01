@@ -18,4 +18,4 @@ def reduced_motion() -> bool:
     """True when animations should be skipped."""
     if system_prefers_reduced_motion():
         return True
-    return config.has_config() and bool(config["reduced_motion"])
+    return bool(config["reduced_motion"])

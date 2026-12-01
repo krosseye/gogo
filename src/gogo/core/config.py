@@ -1,23 +1,74 @@
 import json
 import logging
+import os
+import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
+from tempfile import mkstemp
+from threading import Lock
 from typing import Any
-
-from PySide6.QtCore import QIODevice, QLockFile, QSaveFile
 
 from gogo.core import paths
 
 logger = logging.getLogger(__name__)
 
 
-class Config:
-    config_path: Path | None
-    user_config: dict[str, Any] | None
+def _read_settings(path: Path) -> dict[str, Any]:
+    try:
+        values = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        values = None
+    if isinstance(values, dict):
+        return values
+    logger.warning("Corrupted config file at %s; using defaults.", path)
+    return {}
 
+
+@contextmanager
+def _settings_lock(path: Path) -> Iterator[None]:
+    with path.with_suffix(path.suffix + ".lock").open("a+b") as lock:
+        try:
+            if sys.platform == "win32":
+                import msvcrt
+
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as error:
+            raise OSError("Could not lock the settings file.") from error
+        try:
+            yield
+        finally:
+            if sys.platform == "win32":
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+
+
+def _write_settings(path: Path, values: dict[str, Any]) -> None:
+    descriptor, temporary_name = mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    temporary_path = Path(temporary_name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as output:
+            json.dump(values, output, indent=4)
+            output.flush()
+            os.fsync(output.fileno())
+        os.replace(temporary_path, path)
+    finally:
+        temporary_path.unlink(missing_ok=True)
+
+
+class Config:
     def __init__(self) -> None:
-        self.config_path = None
-        self.user_config = None
+        self.config_path: Path | None = None
+        self.user_config: dict[str, Any] | None = None
         self.default_font_family = "Arial"
+        self._lock = Lock()
 
     @property
     def default_config(self) -> dict[str, Any]:
@@ -33,95 +84,61 @@ class Config:
             "default_project_path": str((paths.data_dir() / "projects").resolve()),
         }
 
-    def has_config(self) -> bool:
-        return self.config_path is not None and self.user_config is not None
+    def set_config_file(self, config_file_path: str | Path) -> None:
+        with self._lock:
+            self._load(Path(config_file_path))
 
-    def set_config_file(self, config_file_path: str | Path):
-        self.config_path = Path(config_file_path)
-        self.user_config = self._load_user_config()
+    def _load(self, path: Path) -> dict[str, Any]:
+        values = _read_settings(path)
+        self.config_path = path
+        self.user_config = values
+        return values
 
-    def _load_user_config(self) -> dict[str, Any]:
-        """Load user config if exists, otherwise return empty dict"""
-        if self.config_path is None:
-            # This shouldn't happen if set_config_file is called correctly
-            return {}
-
-        if self.config_path.exists():
-            try:
-                with open(self.config_path, "r") as f:
-                    return json.load(f)
-            except json.JSONDecodeError:
-                logger.warning(
-                    "Corrupted config file at %s; using defaults.", self.config_path
-                )
-                return {}
-
-        return {}
+    def _settings(self) -> dict[str, Any]:
+        if self.user_config is None:
+            return self._load(self.config_path or paths.config_file())
+        return self.user_config
 
     def get(self, key: str) -> Any:
-        """Get a config value, falling back to default if not in user config"""
-        if self.user_config is None:
-            raise RuntimeError("Config file not set. Call set_config_file first.")
+        """Get a config value, falling back to its default."""
+        with self._lock:
+            return self._settings().get(key, self.default_config.get(key))
 
-        return self.user_config.get(key, self.default_config.get(key))
-
-    def set(self, key: str, value: Any):
-        """Set a user config value"""
-        if self.user_config is None:
-            raise RuntimeError("Config file not set. Call set_config_file first.")
-
-        self.user_config[key] = value
+    def set(self, key: str, value: Any) -> None:
+        """Set a user config value in memory."""
+        with self._lock:
+            self._settings()[key] = value
 
     def save(self, changes: dict[str, Any] | None = None) -> None:
         """Save settings atomically and publish new values after the write succeeds."""
-        if self.config_path is None or self.user_config is None:
-            raise RuntimeError(
-                "Config file path or user config not set. Call set_config_file first."
-            )
-
-        self.config_path.parent.mkdir(parents=True, exist_ok=True)
-        lock = QLockFile(f"{self.config_path}.lock")
-        if not lock.tryLock(0):
-            raise OSError("Could not lock the settings file.")
-        try:
-            values = (
-                self.user_config
-                if changes is None
-                else {**self._load_user_config(), **changes}
-            )
-            data = json.dumps(values, indent=4).encode("utf-8")
-            output = QSaveFile(str(self.config_path))
-            if not output.open(QIODevice.OpenModeFlag.WriteOnly):
-                raise OSError(output.errorString())
-            if output.write(data) != len(data):
-                output.cancelWriting()
-                raise OSError(output.errorString())
-            if not output.commit():
-                raise OSError(output.errorString())
-            self.user_config = values
-        finally:
-            lock.unlock()
+        with self._lock:
+            path = self.config_path or paths.config_file()
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with _settings_lock(path):
+                values = (
+                    self._settings()
+                    if changes is None
+                    else {**_read_settings(path), **changes}
+                )
+                _write_settings(path, values)
+                self.config_path = path
+                self.user_config = values
 
     def reload(self) -> None:
         """Refresh settings from disk when another process may have changed them."""
-        if self.has_config():
-            self.user_config = self._load_user_config()
+        with self._lock:
+            self._load(self.config_path or paths.config_file())
 
     def __getitem__(self, key: str) -> Any:
         return self.get(key)
 
-    def __setitem__(self, key: str, value: Any):
+    def __setitem__(self, key: str, value: Any) -> None:
         self.set(key, value)
 
     def copy(self) -> dict[str, Any]:
-        """Return a full config dict combining defaults with user overrides"""
-        combined = self.default_config.copy()
-
-        if self.user_config is None:
-            return combined
-
-        combined.update(self.user_config)
-        return combined
+        """Return a full config dict combining defaults with user overrides."""
+        with self._lock:
+            return {**self.default_config, **self._settings()}
 
 
 config = Config()

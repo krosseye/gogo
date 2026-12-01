@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 from gogo.cli.core import app as cli_app
-from gogo.core import constants, paths
+from gogo.core import constants
 from gogo.core.config import config
 
 TARGET_WIDTH_RATIO = 2.5
@@ -101,8 +101,6 @@ def save_window_geometry(window: QMainWindow) -> None:
 
 def main() -> None:
     setup_metadata()
-    config.set_config_file(paths.config_file())
-
     if len(sys.argv) > 1:
         # Only count interactive CLI use (skip CI, scripts and bots)
         if sys.stdin and sys.stdin.isatty() and not os.environ.get("CI"):

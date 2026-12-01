@@ -56,7 +56,7 @@ def list_installed(*, strict: bool = False) -> dict[str, Path]:
 
 def get_default() -> Path | None:
     """Return the default engine in the active installations folder."""
-    version = config.get("default_engine_version") if config.has_config() else None
+    version = config.get("default_engine_version")
     if not isinstance(version, str) or not version:
         return None
     try:

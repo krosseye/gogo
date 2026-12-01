@@ -44,9 +44,7 @@ def versions_dir() -> Path:
     """The active location for installed engines, one folder per version."""
     from gogo.core.config import config
 
-    if config.has_config():
-        return Path(config["engine_install_path"])
-    return default_versions_dir()
+    return Path(config["engine_install_path"])
 
 
 def logs_dir() -> Path:
