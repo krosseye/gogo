@@ -21,6 +21,7 @@ class ProjectListView(QWidget):
     project_delete_requested = Signal(ProjectListItem)
     project_forget_requested = Signal(ProjectListItem)
     project_favourite_toggled = Signal()
+    test_log_started = Signal(object)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -60,6 +61,7 @@ class ProjectListView(QWidget):
             lambda: self.project_forget_requested.emit(project_widget)
         )
         project_widget.favourite_toggled.connect(self.project_favourite_toggled.emit)
+        project_widget.test_log_started.connect(self.test_log_started.emit)
 
         list_item = QListWidgetItem(self._list_widget)
         list_item.setSizeHint(project_widget.sizeHint())

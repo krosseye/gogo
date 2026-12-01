@@ -103,7 +103,7 @@ class ConsoleTabContent(QWidget):
         )
         self.output.setMaximumBlockCount(MAX_LINES)
         self.output.setPlaceholderText(
-            "Open a project or engine from GoGo to see its output here."
+            "Open a project or engine, or run project tests, to see the output here."
         )
         self.highlighter = GodotLogHighlighter(self.output.document())
         layout.addWidget(self.output)
@@ -157,6 +157,11 @@ class ConsoleTabContent(QWidget):
             self._refresh_sessions(follow_newest=is_new_launch)
         self._read_new_output()
 
+    def show_log(self, path: Path) -> None:
+        self._poll()
+        if path in self._known_logs:
+            self.session_combo.setCurrentIndex(self._known_logs.index(path))
+
     @staticmethod
     def _open_logs_folder() -> None:
         logs_dir = paths.logs_dir()
@@ -171,8 +176,8 @@ class ConsoleTabContent(QWidget):
             self.session_combo.addItem(path.stem, path)
         index = (
             0
-            if follow_newest or current is None
-            else self.session_combo.findData(current)
+            if follow_newest or current not in self._known_logs
+            else self._known_logs.index(current)
         )
         self.session_combo.setCurrentIndex(max(index, 0))
         self.session_combo.setEnabled(bool(self._known_logs))

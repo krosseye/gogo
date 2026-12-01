@@ -1,3 +1,5 @@
+from functools import partial
+
 from godotkit.engine import GodotVersion
 from godotkit.project import GodotProject
 from kq_icon_engine import FillMode, IconStyle, KQCustomIcon, KQIcon
@@ -19,6 +21,7 @@ from gogo.core import engines, launcher, projects
 from gogo.core.config import config
 from gogo.core.constants import GODOT_ICON_PATH
 from gogo.core.stats import StatsManager
+from gogo.core.test_runners import GDUNIT4, TestRunner, configured_runners
 from gogo.ui.busy import busy_until_app_inactive
 from gogo.ui.components.elided_label import ElidedLabel
 from gogo.ui.components.emblem_widget import EmblemWidget
@@ -36,6 +39,7 @@ class ProjectListItem(QWidget):
     favourite_toggled = Signal()
     forget_requested = Signal()
     delete_requested = Signal()
+    test_log_started = Signal(object)
 
     def __init__(
         self,
@@ -247,10 +251,55 @@ class ProjectListItem(QWidget):
         self._populate_context_menu(menu)
         menu.exec(event.globalPos())
 
+    def _run_tests(self, runner: TestRunner) -> None:
+        version = self.project.engine_version
+        try:
+            if runner not in configured_runners(self.project.dir_path):
+                raise ValueError(
+                    f"{runner.name} is no longer configured for this project."
+                )
+            if version is None:
+                raise ValueError(
+                    "Assign a Godot version to the project before running tests."
+                )
+            if runner is GDUNIT4 and version.major < 4:
+                raise ValueError("GdUnit4 requires Godot 4.")
+            binary = installed_binary(version)
+            if binary is None:
+                raise ValueError(
+                    f"Install Godot {version.display_name} to run this project's tests."
+                )
+            log_path = launcher.start_tests(
+                binary,
+                self.project.file_path,
+                f"{self._name} ({runner.name} tests)",
+                runner.arguments(self.project.dir_path, version),
+            )
+        except (OSError, ValueError) as error:
+            QMessageBox.warning(self, "Cannot Run Tests", str(error))
+            return
+        self.test_log_started.emit(log_path)
+
     def _populate_context_menu(self, menu: QMenu):
         launch_action = menu.addAction("Launch in Godot")
         launch_action.setIcon(QIcon.fromTheme("document-open"))
         launch_action.triggered.connect(self.start_project)
+
+        runners = configured_runners(self.project.dir_path)
+        test_icon = KQIcon("flask", style=IconStyle.REGULAR)
+        if len(runners) > 1:
+            test_menu = menu.addMenu(test_icon, "Run Tests")
+            for runner in runners:
+                test_menu.addAction(runner.name, partial(self._run_tests, runner))
+        else:
+            run_tests = menu.addAction(test_icon, "Run Tests")
+            if runners:
+                run_tests.triggered.connect(partial(self._run_tests, runners[0]))
+            else:
+                run_tests.setEnabled(False)
+                run_tests.setToolTip(
+                    "Configure GUT or GdUnit4 to run this project's tests."
+                )
 
         menu.addSeparator()
 

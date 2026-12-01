@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from kq_icon_engine import IconStyle, KQIcon
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QMainWindow, QStackedWidget, QVBoxLayout, QWidget
@@ -75,6 +77,7 @@ class MainWindow(QMainWindow):
         self.navbar.add_spacer()
 
         console_tab_content = ConsoleTabContent(self)
+        console_index = len(self.navbar.tabs)
         self.navbar.add_tab(
             Tab(
                 "Console",
@@ -84,6 +87,12 @@ class MainWindow(QMainWindow):
                 console_tab_content.create_tools(),
             )
         )
+
+        def show_test_log(path: Path) -> None:
+            console_tab_content.show_log(path)
+            self.navbar.select_tab(console_index)
+
+        projects_tab_content.project_list_view.test_log_started.connect(show_test_log)
 
         settings_tab_content = SettingsTabContent(self)
         self.navbar.add_tab(
