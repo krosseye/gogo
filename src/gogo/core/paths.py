@@ -1,6 +1,8 @@
+import os
+import sys
 from pathlib import Path
 
-from PySide6.QtCore import QStandardPaths
+from gogo import APP_TITLE, DEVELOPER
 
 RESOURCE_DIR = Path(__file__).resolve().parent.parent / "resources"
 
@@ -11,9 +13,22 @@ def construct_path(parts: list[str]) -> str:
 
 
 def data_dir() -> Path:
-    """The per-user data folder (depends on the app/org name set at startup)."""
-    location = QStandardPaths.StandardLocation.AppLocalDataLocation
-    return Path(QStandardPaths.writableLocation(location)).resolve()
+    """GoGo's per-user data folder."""
+    if sys.platform == "win32":
+        base = Path(os.environ.get("LOCALAPPDATA", ""))
+        if not base.is_absolute():
+            base = Path.home() / "AppData" / "Local"
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support"
+    else:
+        base = Path(os.environ.get("XDG_DATA_HOME", ""))
+        if not base.is_absolute():
+            base = Path.home() / ".local" / "share"
+    return (base / DEVELOPER / APP_TITLE).resolve()
+
+
+def config_file() -> Path:
+    return data_dir() / "config.json"
 
 
 def cache_dir() -> Path:

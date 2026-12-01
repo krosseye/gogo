@@ -3,9 +3,9 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QIODevice, QLockFile, QSaveFile, QStandardPaths
+from PySide6.QtCore import QIODevice, QLockFile, QSaveFile
 
-from gogo.core.paths import default_versions_dir
+from gogo.core import paths
 
 logger = logging.getLogger(__name__)
 
@@ -28,17 +28,9 @@ class Config:
             "reduced_motion": False,
             "project_open_action": "minimize",
             "remember_window_geometry": True,
-            "engine_install_path": str(default_versions_dir()),
+            "engine_install_path": str(paths.default_versions_dir()),
             "default_engine_version": None,
-            "default_project_path": str(
-                Path(
-                    QStandardPaths.writableLocation(
-                        QStandardPaths.StandardLocation.AppLocalDataLocation
-                    )
-                )
-                .joinpath("projects")
-                .resolve()
-            ),
+            "default_project_path": str((paths.data_dir() / "projects").resolve()),
         }
 
     def has_config(self) -> bool:

@@ -1,13 +1,11 @@
 import logging
 import os
 import sys
-from pathlib import Path
 
 from PySide6.QtCore import (
     QByteArray,
     QCoreApplication,
     QSettings,
-    QStandardPaths,
     QTimer,
 )
 from PySide6.QtGui import QIcon
@@ -17,7 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 from gogo.cli.core import app as cli_app
-from gogo.core import constants
+from gogo.core import constants, paths
 from gogo.core.config import config
 
 TARGET_WIDTH_RATIO = 2.5
@@ -54,14 +52,6 @@ def setup_usage_stats(app) -> None:
     streak_timer = QTimer(app)
     streak_timer.timeout.connect(update_streak_async)
     streak_timer.start(constants.USAGE_STREAK_TIMEOUT * 60 * 1000)
-
-
-def get_config_path() -> Path:
-    """Returns the path to the configuration file."""
-    base_path = QStandardPaths.writableLocation(
-        QStandardPaths.StandardLocation.AppLocalDataLocation
-    )
-    return Path(base_path) / "config.json"
 
 
 def create_main_window(app: QApplication) -> QMainWindow:
@@ -111,7 +101,7 @@ def save_window_geometry(window: QMainWindow) -> None:
 
 def main() -> None:
     setup_metadata()
-    config.set_config_file(get_config_path())
+    config.set_config_file(paths.config_file())
 
     if len(sys.argv) > 1:
         # Only count interactive CLI use (skip CI, scripts and bots)

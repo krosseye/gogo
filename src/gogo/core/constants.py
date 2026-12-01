@@ -2,12 +2,12 @@ from pathlib import Path
 
 from PySide6.QtWidgets import QStyleFactory
 
-from gogo import __version__
+import gogo
 from gogo.core.paths import construct_path
 
-APP_TITLE = "GoGo"
-APP_VERSION = __version__
-DEVELOPER = "Killian W (krosseye)"
+APP_TITLE = gogo.APP_TITLE
+APP_VERSION = gogo.__version__
+DEVELOPER = gogo.DEVELOPER
 GITHUB_URL = "https://github.com/krosseye/gogo"
 
 APP_ICON_PATH = construct_path(["raster", "icon.png"])

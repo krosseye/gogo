@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
     QPushButton,
 )
 
-from gogo.core import config
+from gogo.core.config import config
 from gogo.core.git import git_installed
 from gogo.ui.components.version_selector import VersionSelector
 
