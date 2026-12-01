@@ -239,15 +239,6 @@ wheels = [
 ]
 
 [[package]]
-name = "filelock"
-version = "4.2.6"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/35/6c/730b340182f1fd74d4ef8d3f35431ce84f8f97b1a1f2afd145174b7bb047/filelock-4.2.6.tar.gz", hash = "sha256:ee7af8ede36dcaf12e1016d9f7c3a63ecd5497d46f85dab21b8c779b8f944e97", size = 661339, upload-time = "2026-10-31T15:10:16.889Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/b7/8d/3f849fcb79359259737bc2d8ddcaee6149ffb773239a260c9ff20179736f/filelock-4.2.6-py3-none-any.whl", hash = "sha256:fd7d4fca497bf3e3d0945a13261f8e684f2aef12ce7cf76aef26e13bf7388b88", size = 164378, upload-time = "2026-10-31T15:10:15.322Z" },
-]
-
-[[package]]
 name = "gitdb"
 version = "4.0.12"
 source = { registry = "https://pypi.org/simple" }
@@ -273,15 +264,14 @@ wheels = [
 
 [[package]]
 name = "godotkit"
-version = "0.12.0"
+version = "0.12.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "filelock" },
     { name = "httpx" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/be/a4/02c2f3d14df8b33e20a91b4b785dd746f92dac96f2db80df2e8e647930cf/godotkit-0.12.0.tar.gz", hash = "sha256:ea783f6edbcbaeab6af0f5c025d53f1df05e72706ecff4301ae0956623db93ea", size = 25319, upload-time = "2026-11-24T01:13:49.8Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/87/19/55f8fdae02530cd527f02fa5643b165f943f6ce5bbbd0ee15e38f932fd22/godotkit-0.12.1.tar.gz", hash = "sha256:3b78be92371e29dc79cb01346cf91e1c8b75693908be9ced15cec2355283279d", size = 25414, upload-time = "2026-11-29T18:50:33.654Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c6/8d/b7e071c17517fedc490c669c5d7a4c52315ccdb76f52d9d7f494ad35e815/godotkit-0.12.0-py3-none-any.whl", hash = "sha256:873f8f55b98678c710a154808ee32c51a3d0140fe2a45e411d777bb869798d2d", size = 29059, upload-time = "2026-11-24T01:13:48.906Z" },
+    { url = "https://files.pythonhosted.org/packages/59/e9/93e664a7acd7ab6c3fa08cd3beaf1b89cf65430cc735a912fb2fcbe85365/godotkit-0.12.1-py3-none-any.whl", hash = "sha256:383a17aaaad6b1f9dcc81fa6500fcbe0901f27320a079a689fad95155d7f3658", size = 29177, upload-time = "2026-11-29T18:50:32.503Z" },
 ]
 
 [[package]]
@@ -307,7 +297,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "godotkit", specifier = ">=0.12.0,<0.13.0" },
+    { name = "godotkit", specifier = ">=0.12.1,<0.13.0" },
     { name = "kq-icon-engine", url = "https://github.com/krosseye/kq_icon_engine/releases/download/v0.1.2/kq_icon_engine-0.1.2-py3-none-any.whl" },
     { name = "mistune", specifier = ">=3.4.0" },
     { name = "pyside6", specifier = ">=6.12.0" },
