@@ -307,18 +307,17 @@ class SettingsTabContent(QWidget):
                 tooltip="Reduce animations and transitions",
                 group="Appearance",
             ),
-            CheckboxField(
-                key="minimize_on_project_open",
-                label="Minimise on project open:",
-                default=config.default_config["minimize_on_project_open"],
-                tooltip="Minimise the window when opening a project",
-                group="Behaviour",
-            ),
-            CheckboxField(
-                key="close_on_project_open",
-                label="Close on project open:",
-                default=config.default_config["close_on_project_open"],
-                tooltip="Close the window when opening a project",
+            ComboBoxField(
+                key="project_open_action",
+                label="After opening a project:",
+                default=config.default_config["project_open_action"],
+                options=["keep_open", "minimize", "close"],
+                display_names={
+                    "keep_open": "Keep open",
+                    "minimize": "Minimise",
+                    "close": "Close",
+                },
+                tooltip="Choose what gogo does after launching a project",
                 group="Behaviour",
             ),
             PathField(

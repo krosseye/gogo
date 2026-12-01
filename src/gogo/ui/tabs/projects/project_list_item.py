@@ -184,9 +184,10 @@ class ProjectListItem(QWidget):
         instance = QApplication.instance()
         if not instance:
             return
-        if config.get("close_on_project_open"):
+        action = config.get("project_open_action")
+        if action == "close":
             instance.quit()
-        elif config.get("minimize_on_project_open"):
+        elif action == "minimize":
             self.window().showMinimized()
 
     def _resolve_missing_engine(self, engine_version: GodotVersion) -> None:

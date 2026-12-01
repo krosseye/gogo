@@ -24,8 +24,7 @@ class Config:
             "font_family": self.default_font_family,
             "font_size": 9,
             "reduced_motion": False,
-            "minimize_on_project_open": True,
-            "close_on_project_open": False,
+            "project_open_action": "minimize",
             "default_project_path": str(
                 Path(
                     QStandardPaths.writableLocation(
