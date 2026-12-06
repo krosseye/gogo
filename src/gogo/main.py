@@ -57,9 +57,10 @@ def setup_usage_stats(app) -> None:
 def create_main_window(app: QApplication) -> QMainWindow:
     """Creates and configures the main window with resolution-aware scaling."""
     from gogo.ui.appearance import apply_appearance
+    from gogo.ui.constants import APP_ICON_PATH
     from gogo.ui.main_window import MainWindow
 
-    app.setWindowIcon(QIcon(constants.APP_ICON_PATH))
+    app.setWindowIcon(QIcon(APP_ICON_PATH))
     apply_appearance()  # before building widgets, so they start with the final font/style
     window = MainWindow()
     window.setMinimumSize(MIN_WIDTH, MIN_HEIGHT)

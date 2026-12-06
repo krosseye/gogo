@@ -19,7 +19,6 @@ from PySide6.QtWidgets import (
 
 from gogo.core import engines, launcher, projects
 from gogo.core.config import config
-from gogo.core.constants import GODOT_ICON_PATH
 from gogo.core.stats import StatsManager
 from gogo.core.test_runners import GDUNIT4, TestRunner, configured_runners
 from gogo.ui.busy import busy_until_app_inactive
@@ -27,6 +26,7 @@ from gogo.ui.components.elided_label import ElidedLabel
 from gogo.ui.components.emblem_widget import EmblemWidget
 from gogo.ui.components.sliding_label import SlidingLabel
 from gogo.ui.components.version_selector import choose_engine_version
+from gogo.ui.constants import GODOT_ICON_PATH
 from gogo.ui.dialogs.install_engine import install_engine, installed_binary
 from gogo.ui.dialogs.project_properties.dialog import ProjectPropertiesDialog
 from gogo.ui.graphics.icon_generator import IconGenerator

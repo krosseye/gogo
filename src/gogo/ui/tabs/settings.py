@@ -28,9 +28,9 @@ from PySide6.QtWidgets import (
 
 from gogo.core import engines, paths
 from gogo.core.config import config
-from gogo.core.constants import THEME_OPTIONS
 from gogo.ui.appearance import apply_appearance
 from gogo.ui.components.worker import Worker
+from gogo.ui.constants import THEME_OPTIONS
 from gogo.ui.dialogs.install_engine import install_events
 from gogo.ui.motion import system_prefers_reduced_motion
 

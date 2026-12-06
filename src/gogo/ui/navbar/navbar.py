@@ -1,8 +1,8 @@
 from PySide6.QtCore import QEvent, Qt, Signal
 from PySide6.QtWidgets import QApplication, QFrame, QGridLayout, QHBoxLayout
 
-from gogo.core.constants import APP_ICON_PATH
 from gogo.ui.components.bouncy_icon import BouncyIcon
+from gogo.ui.constants import APP_ICON_PATH
 from gogo.ui.dialogs.about import AboutDialog
 
 from .tab import Tab

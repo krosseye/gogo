@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
-from gogo.core.constants import GODOT_ICON_PATH
+from gogo.ui.constants import GODOT_ICON_PATH
 
 
 class PlaceholderWidget(QFrame):

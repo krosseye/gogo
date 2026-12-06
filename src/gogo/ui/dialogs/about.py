@@ -14,8 +14,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from gogo.core.constants import APP_ICON_PATH, APP_TITLE, APP_VERSION, DEVELOPER
+from gogo.core.constants import APP_TITLE, APP_VERSION, DEVELOPER
 from gogo.core.stats import StatsManager, UsageStats
+from gogo.ui.constants import APP_ICON_PATH
 
 _HTML_DESCRIPTION = """
 <p>
