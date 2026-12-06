@@ -7,18 +7,13 @@ from gogo.core.config import config as app_config
 from gogo.core.constants import APP_VERSION
 
 from .engine import engine_app
+from .project import project_app
 from .shared import print_table
 
 app = typer.Typer(
     name="gogo",
     help="A tool to manage Godot Engine versions and projects.",
     rich_markup_mode="rich",
-)
-
-project_app = typer.Typer(
-    name="project",
-    help="[bold blue]Manage Godot projects.[/bold blue]",
-    short_help="Manage projects.",
 )
 
 app.add_typer(engine_app, name="engine")

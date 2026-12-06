@@ -84,6 +84,11 @@ def _find(entries: list[ProjectEntry], path: Path) -> ProjectEntry | None:
     return next((e for e in entries if e.path == folder), None)
 
 
+def find(path: Path) -> ProjectEntry | None:
+    """Find a registered project by its folder or project.godot file."""
+    return _find(load(), path)
+
+
 def add(path: Path) -> None:
     with _edit() as entries:
         if not _find(entries, path):
@@ -97,7 +102,7 @@ def remove(path: Path) -> None:
 
 
 def is_favourite(path: Path) -> bool:
-    entry = _find(load(), path)
+    entry = find(path)
     return bool(entry and entry.favourite)
 
 

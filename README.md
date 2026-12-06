@@ -20,7 +20,7 @@ uv run gogo --help   # CLI
 
 ## CLI
 
-The CLI currently covers engines only:
+Manage Godot installations from the CLI.
 
 ```sh
 gogo engine list [--default] [--verbose] [--json]
@@ -32,6 +32,16 @@ gogo engine start [VERSION]
 
 Versions are printed as Godot writes them, e.g. `4.3.stable` or `4.4.rc2.mono`. Shorter
 forms are accepted too: `4.3`, `4.4-rc2`, `4.3 mono`.
+
+List projects registered in GoGo and open them with their pinned engine.
+`PATH` can be the project folder or its `project.godot` file. JSON output
+includes the folder path, favourite status, and last-opened Unix timestamp
+(`null` if GoGo has never opened the project).
+
+```sh
+gogo project list [--json]
+gogo project open PATH
+```
 
 ## Third-party notices
 
