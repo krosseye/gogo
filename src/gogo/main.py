@@ -6,7 +6,6 @@ from PySide6.QtCore import (
     QByteArray,
     QCoreApplication,
     QSettings,
-    QTimer,
 )
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
@@ -41,17 +40,6 @@ def setup_logging() -> None:
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
         datefmt="%H:%M:%S",
     )
-
-
-def setup_usage_stats(app) -> None:
-    """Configures usage stats tracking."""
-    from gogo.core.stats import track_app_open_async, update_streak_async
-
-    track_app_open_async()
-
-    streak_timer = QTimer(app)
-    streak_timer.timeout.connect(update_streak_async)
-    streak_timer.start(constants.USAGE_STREAK_TIMEOUT * 60 * 1000)
 
 
 def create_main_window(app: QApplication) -> QMainWindow:
@@ -110,6 +98,8 @@ def main() -> None:
             StatsManager.track_app_open()
         cli_app(sys.argv[1:])
         sys.exit(0)
+
+    from gogo.ui.usage_stats import setup_usage_stats
 
     app = QApplication(sys.argv)
 

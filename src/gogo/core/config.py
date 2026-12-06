@@ -1,15 +1,11 @@
 import json
 import logging
-import os
-import sys
-from collections.abc import Iterator
-from contextlib import contextmanager
 from pathlib import Path
-from tempfile import mkstemp
 from threading import Lock
 from typing import Any
 
 from gogo.core import paths
+from gogo.core.json_file import lock_json_file, write_json_atomic
 
 logger = logging.getLogger(__name__)
 
@@ -25,42 +21,6 @@ def _read_settings(path: Path) -> dict[str, Any]:
         return values
     logger.warning("Corrupted config file at %s; using defaults.", path)
     return {}
-
-
-@contextmanager
-def _settings_lock(path: Path) -> Iterator[None]:
-    with path.with_suffix(path.suffix + ".lock").open("a+b") as lock:
-        try:
-            if sys.platform == "win32":
-                import msvcrt
-
-                lock.seek(0)
-                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
-            else:
-                import fcntl
-
-                fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError as error:
-            raise OSError("Could not lock the settings file.") from error
-        try:
-            yield
-        finally:
-            if sys.platform == "win32":
-                lock.seek(0)
-                msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
-
-
-def _write_settings(path: Path, values: dict[str, Any]) -> None:
-    descriptor, temporary_name = mkstemp(dir=path.parent, prefix=f".{path.name}.")
-    temporary_path = Path(temporary_name)
-    try:
-        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as output:
-            json.dump(values, output, indent=4)
-            output.flush()
-            os.fsync(output.fileno())
-        os.replace(temporary_path, path)
-    finally:
-        temporary_path.unlink(missing_ok=True)
 
 
 class Config:
@@ -114,13 +74,13 @@ class Config:
         with self._lock:
             path = self.config_path or paths.config_file()
             path.parent.mkdir(parents=True, exist_ok=True)
-            with _settings_lock(path):
+            with lock_json_file(path):
                 values = (
                     self._settings()
                     if changes is None
                     else {**_read_settings(path), **changes}
                 )
-                _write_settings(path, values)
+                write_json_atomic(path, values)
                 self.config_path = path
                 self.user_config = values
 

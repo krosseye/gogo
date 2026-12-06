@@ -31,6 +31,10 @@ def config_file() -> Path:
     return data_dir() / "config.json"
 
 
+def stats_file() -> Path:
+    return data_dir() / "stats.json"
+
+
 def cache_dir() -> Path:
     return data_dir() / "cache"
 

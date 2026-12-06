@@ -181,8 +181,7 @@ class ProjectListItem(QWidget):
         busy_until_app_inactive()
         projects.mark_opened(self.project.dir_path)
 
-        StatsManager.track_project_launch()
-        StatsManager.track_engine_usage(str(engine_version))
+        StatsManager.track_project_launch(str(engine_version))
 
         instance = QApplication.instance()
         if not instance:
