@@ -5,6 +5,7 @@ from godotkit.engine import GodotVersion, ReleaseNotFoundError
 
 from gogo.core import engines
 from gogo.core.config import config
+from gogo.core.file_io import FileBusyError
 
 NET_4_3 = GodotVersion(4, 3, csharp_enabled=True)
 
@@ -136,3 +137,11 @@ def test_rejects_nonempty_or_overlapping_destination(
     for overlapping in (library.parent, library / "child"):
         with pytest.raises(ValueError, match="outside"):
             engines.installation_destination(library, overlapping)
+
+
+def test_engine_operations_fail_fast_when_busy(library: Path) -> None:
+    with (
+        engines._installations_lock(),
+        pytest.raises(FileBusyError, match="Godot installations are busy"),
+    ):
+        engines.set_default(library / str(NET_4_3))

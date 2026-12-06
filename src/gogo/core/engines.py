@@ -2,7 +2,7 @@ import logging
 import shutil
 import stat
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -14,10 +14,10 @@ from godotkit.engine import (
     ReleaseNotFoundError,
     utils,
 )
-from PySide6.QtCore import QLockFile
 
 from gogo.core import paths
 from gogo.core.config import config
+from gogo.core.file_io import FileBusyError, file_lock
 
 Progress = Callable[[str, int, int | None], None]
 
@@ -80,19 +80,16 @@ def set_default(engine_dir: Path) -> None:
 
 @contextmanager
 def _installations_lock() -> Iterator[None]:
-    lock_path = paths.data_dir() / "engine-installations.lock"
-    lock_path.parent.mkdir(parents=True, exist_ok=True)
-    lock = QLockFile(str(lock_path))
-    lock.setStaleLockTime(0)
-    if not lock.tryLock(0):
-        raise OSError(
-            "Godot installations are busy. Try again when the current operation finishes."
-        )
-    try:
+    resource = paths.data_dir() / "engine-installations"
+    with ExitStack() as stack:
+        try:
+            stack.enter_context(file_lock(resource, timeout=0))
+        except FileBusyError as error:
+            raise FileBusyError(
+                "Godot installations are busy. Try again when the current operation finishes."
+            ) from error
         config.reload()
         yield
-    finally:
-        lock.unlock()
 
 
 def uninstall(engine_dir: Path) -> None:

@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 )
 
 from gogo.core import paths
+from gogo.core.file_io import write_bytes_atomic
 
 logger = logging.getLogger(__name__)
 
@@ -336,7 +337,7 @@ class ChangelogDialog(QDialog):
             content = bytes(reply.readAll().data()).decode("utf-8")
             if self.pending_cache_path:
                 try:
-                    self.pending_cache_path.write_text(content, "utf-8")
+                    write_bytes_atomic(self.pending_cache_path, content.encode("utf-8"))
                 except Exception as e:
                     logger.warning("Could not cache changelog: %s", e)
             self._set_content_from_markdown(content)

@@ -1,3 +1,4 @@
+import logging
 from functools import partial
 
 from godotkit.engine import GodotVersion
@@ -30,6 +31,8 @@ from gogo.ui.constants import GODOT_ICON_PATH
 from gogo.ui.dialogs.install_engine import install_engine, installed_binary
 from gogo.ui.dialogs.project_properties.dialog import ProjectPropertiesDialog
 from gogo.ui.graphics.icon_generator import IconGenerator
+
+logger = logging.getLogger(__name__)
 
 
 class ProjectListItem(QWidget):
@@ -179,7 +182,12 @@ class ProjectListItem(QWidget):
             QMessageBox.warning(self, "Cannot Open Project", str(e))
             return
         busy_until_app_inactive()
-        projects.mark_opened(self.project.dir_path)
+        try:
+            projects.mark_opened(self.project.dir_path)
+        except OSError:
+            logger.exception(
+                "Could not record when %s was opened", self.project.dir_path
+            )
 
         StatsManager.track_project_launch(str(engine_version))
 
@@ -373,8 +381,13 @@ class ProjectListItem(QWidget):
         return self.project.name or projects.UNNAMED_PROJECT
 
     def _toggle_favourite(self):
-        self.is_favourite = not self.is_favourite
-        projects.set_favourite(self.project.dir_path, self.is_favourite)
+        favourite = not self.is_favourite
+        try:
+            projects.set_favourite(self.project.dir_path, favourite)
+        except OSError as error:
+            QMessageBox.warning(self, "Could Not Update Favourite", str(error))
+            return
+        self.is_favourite = favourite
         self._sync_fav_button()
         self.favourite_toggled.emit()
 

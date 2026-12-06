@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from godotkit.engine import detect_architecture, detect_platform
 
 from gogo.core import engines, paths
+from gogo.core.file_io import write_json_atomic
 
 
 class GodotReleasesController:
@@ -19,20 +20,18 @@ class GodotReleasesController:
         self.user_arch = detect_architecture()
         # Releases are cached by godotkit; this file only keeps the filters.
         self.cache_file = paths.cache_dir() / "releases_cache.json"
-        self.cache_file.parent.mkdir(parents=True, exist_ok=True)
         self.fetched_at: datetime | None = None
 
     def load_settings(self) -> dict:
         """The filter settings saved by the last fetch, or {}."""
         try:
-            with open(self.cache_file, "r") as f:
+            with self.cache_file.open(encoding="utf-8") as f:
                 return json.load(f).get("settings", {})
         except (OSError, ValueError, AttributeError):
             return {}
 
     def save_settings(self, settings: dict) -> None:
-        with open(self.cache_file, "w") as f:
-            json.dump({"settings": settings}, f, indent=4)
+        write_json_atomic(self.cache_file, {"settings": settings})
 
     def fetch_releases(
         self, sort_by: str, variant: str, channel: str, limit: int, refresh: bool

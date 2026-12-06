@@ -123,7 +123,14 @@ class CreateProjectDialog(QDialog):
             )
             return
 
-        projects.add(project_path)
+        try:
+            projects.add(project_path)
+        except OSError as error:
+            QMessageBox.warning(
+                self,
+                "Could Not Update Project List",
+                f"The project was created at {project_path}. You can import it into GoGo.\n\n{error}",
+            )
         icon_path = read(project_path / "project.godot").get("icon_path")
         ProjectCreatedDialog(name, str(project_path), icon_path, self).exec()
 

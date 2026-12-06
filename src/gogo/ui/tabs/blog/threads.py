@@ -10,6 +10,7 @@ from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequ
 
 from gogo.core import feed
 from gogo.core.constants import FEED_CACHE_LIFETIME
+from gogo.core.file_io import write_bytes_atomic, write_json_atomic
 
 logger = logging.getLogger(__name__)
 
@@ -26,10 +27,8 @@ class ImageLoader(QThread):
     def __init__(self, url: str, cache_path: Path):
         super().__init__()
         self.url = url
-        self.cache_path = cache_path
-
         self.image_filename = self._get_cache_filename(url)
-        self.image_cache_path = self.cache_path / self.image_filename
+        self.image_cache_path = cache_path / self.image_filename
 
     @staticmethod
     def _get_cache_filename(url: str) -> str:
@@ -43,10 +42,6 @@ class ImageLoader(QThread):
 
         image = QImage(str(self.image_cache_path))
         return image if not image.isNull() else None
-
-    def _write(self, data: bytes, path: Path):
-        with open(path, "wb") as f:
-            f.write(data)
 
     def run(self):
         cached = self._load_from_cache()
@@ -70,9 +65,11 @@ class ImageLoader(QThread):
             data = reply.readAll()
             image = QImage()
             if image.loadFromData(data):
-                self.cache_path.mkdir(parents=True, exist_ok=True)
-                self._write(data.data(), self.image_cache_path)
                 self.image_loaded.emit(image)
+                try:
+                    write_bytes_atomic(self.image_cache_path, data.data())
+                except OSError as error:
+                    logger.warning("Could not cache image %s: %s", self.url, error)
             else:
                 logger.warning("Failed to decode image: %s", self.url)
                 self.image_loaded.emit(QImage())
@@ -96,12 +93,6 @@ class RSSFetcherThread(QThread):
     def __init__(self, cache_file: Path):
         super().__init__()
         self.cache_file = cache_file
-
-    def _write(self, data, path: Path):
-        path.parent.mkdir(parents=True, exist_ok=True)
-
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=4)
 
     def _serialize(self, data: list) -> list:
         """
@@ -158,7 +149,7 @@ class RSSFetcherThread(QThread):
 
     def _save_to_cache(self, data: list):
         try:
-            self._write(self._serialize(data), self.cache_file)
+            write_json_atomic(self.cache_file, self._serialize(data))
         except Exception:
             logger.exception("Cache write failed")
 

@@ -335,7 +335,14 @@ class ProjectsTabContent(QFrame):
             )
             return
 
-        projects.remove(project_path)
+        try:
+            projects.remove(project_path)
+        except OSError as error:
+            QMessageBox.warning(
+                self,
+                "Could Not Update Project List",
+                f"The project was deleted, but GoGo couldn't update its list.\n\n{error}",
+            )
         self.load_projects()
 
     def forget_project(self, project_item: ProjectListItem | None = None):

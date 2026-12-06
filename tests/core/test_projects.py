@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -33,3 +34,14 @@ def test_corrupt_list_is_kept_aside(projects_file: Path) -> None:
     assert not projects_file.exists()
     [backup] = projects_file.parent.glob("projects.json.corrupt-*")
     assert backup.read_text(encoding="utf-8") == "{not json"
+
+
+def test_concurrent_additions_preserve_all_entries(projects_file: Path) -> None:
+    folders = [projects_file.parent / f"game-{index}" for index in range(12)]
+
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        list(executor.map(projects.add, folders))
+
+    assert {entry.path for entry in projects.load()} == {
+        path.resolve() for path in folders
+    }

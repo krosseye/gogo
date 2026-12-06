@@ -7,7 +7,8 @@ from enum import StrEnum
 from pathlib import Path
 
 from godotkit.engine import GodotVersion
-from PySide6.QtCore import QIODevice, QSaveFile
+
+from gogo.core.file_io import write_json_atomic
 
 
 class TestStatus(StrEnum):
@@ -57,12 +58,7 @@ def engine_source(version: str) -> LogSource:
 
 def write_source(path: Path, source: LogSource) -> None:
     """Write grouping details alongside the session's text log."""
-    data = json.dumps(asdict(source)).encode("utf-8")
-    output = QSaveFile(str(path.with_suffix(".json")))
-    if not output.open(QIODevice.OpenModeFlag.WriteOnly):
-        raise OSError(output.errorString())
-    if output.write(data) != len(data) or not output.commit():
-        raise OSError(output.errorString())
+    write_json_atomic(path.with_suffix(".json"), asdict(source))
 
 
 def filename_label(label: str) -> str:

@@ -3,23 +3,20 @@ import json
 import logging
 from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
-from threading import Lock
 from typing import Any, NamedTuple
 
 from gogo.core import paths
-from gogo.core.json_file import lock_json_file, write_json_atomic
+from gogo.core.file_io import file_lock, write_json_atomic
 
 logger = logging.getLogger(__name__)
-_stats_lock = Lock()
 
 
 @contextmanager
 def _edit_stats() -> Iterator[dict[str, Any]]:
     path = paths.stats_file()
-    with _stats_lock, ExitStack() as stack:
+    with ExitStack() as stack:
         try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            stack.enter_context(lock_json_file(path, blocking=True))
+            stack.enter_context(file_lock(path))
             try:
                 stats = json.loads(path.read_text(encoding="utf-8"))
             except FileNotFoundError:
@@ -35,7 +32,7 @@ def _edit_stats() -> Iterator[dict[str, Any]]:
         yield stats
         if stats != previous:
             try:
-                write_json_atomic(path, stats)
+                write_json_atomic(path, stats, sync=True)
             except OSError as error:
                 logger.warning("Could not save usage stats to %s: %s", path, error)
 

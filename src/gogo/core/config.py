@@ -5,7 +5,7 @@ from threading import Lock
 from typing import Any
 
 from gogo.core import paths
-from gogo.core.json_file import lock_json_file, write_json_atomic
+from gogo.core.file_io import file_lock, write_json_atomic
 
 logger = logging.getLogger(__name__)
 
@@ -64,23 +64,13 @@ class Config:
         with self._lock:
             return self._settings().get(key, self.default_config.get(key))
 
-    def set(self, key: str, value: Any) -> None:
-        """Set a user config value in memory."""
-        with self._lock:
-            self._settings()[key] = value
-
-    def save(self, changes: dict[str, Any] | None = None) -> None:
+    def save(self, changes: dict[str, Any]) -> None:
         """Save settings atomically and publish new values after the write succeeds."""
         with self._lock:
             path = self.config_path or paths.config_file()
-            path.parent.mkdir(parents=True, exist_ok=True)
-            with lock_json_file(path):
-                values = (
-                    self._settings()
-                    if changes is None
-                    else {**_read_settings(path), **changes}
-                )
-                write_json_atomic(path, values)
+            with file_lock(path):
+                values = {**_read_settings(path), **changes}
+                write_json_atomic(path, values, sync=True)
                 self.config_path = path
                 self.user_config = values
 
@@ -91,9 +81,6 @@ class Config:
 
     def __getitem__(self, key: str) -> Any:
         return self.get(key)
-
-    def __setitem__(self, key: str, value: Any) -> None:
-        self.set(key, value)
 
     def copy(self) -> dict[str, Any]:
         """Return a full config dict combining defaults with user overrides."""
