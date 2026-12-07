@@ -1,4 +1,3 @@
-import hashlib
 import math
 
 from godotkit.engine import GodotVersion
@@ -31,28 +30,9 @@ def version_to_qcolor(version: GodotVersion) -> QColor:
     return QColor.fromRgbF(*version_srgb(version))
 
 
-def string_to_qcolor(text: str) -> QColor:
-    """Return the release colour for version text or a hash-based colour for other text."""
-    return QColor.fromRgbF(*string_srgb(text))
-
-
 def version_srgb(version: GodotVersion) -> tuple[float, float, float]:
     """Return the release colour as sRGB components in [0, 1]."""
     return _palette_to_srgb(*_version_palette_coordinates(version))
-
-
-def string_srgb(text: str) -> tuple[float, float, float]:
-    """Return the colour for text as sRGB components in [0, 1]."""
-    try:
-        version = GodotVersion.parse(text)
-    except ValueError:
-        digest = hashlib.md5(text.encode()).digest()
-        return _palette_to_srgb(
-            hue_fraction=int.from_bytes(digest[0:4], "big") / 2**32,
-            lightness_fraction=int.from_bytes(digest[4:8], "big") / 2**32,
-            chroma_fraction=int.from_bytes(digest[8:12], "big") / 2**32,
-        )
-    return version_srgb(version)
 
 
 def _version_palette_coordinates(

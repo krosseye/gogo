@@ -7,7 +7,7 @@ from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QBrush, QColor, QImage, QLinearGradient, QPainter, QPixmap
 
 from gogo.ui.constants import GODOT_ICON_PATH
-from gogo.ui.graphics.string_to_qcolor import version_to_qcolor
+from gogo.ui.graphics.version_color import version_to_qcolor
 
 logger = logging.getLogger(__name__)
 
