@@ -22,6 +22,7 @@ from gogo.core import engines, launcher, projects
 from gogo.core.config import config
 from gogo.core.stats import StatsManager
 from gogo.core.test_runners import GDUNIT4, TestRunner, configured_runners
+from gogo.ui import project_tests
 from gogo.ui.busy import busy_until_app_inactive
 from gogo.ui.components.elided_label import ElidedLabel
 from gogo.ui.components.emblem_widget import EmblemWidget
@@ -275,7 +276,7 @@ class ProjectListItem(QWidget):
                 raise ValueError(
                     f"Install Godot {version.display_name} to run this project's tests."
                 )
-            log_path = launcher.start_tests(
+            log_path = project_tests.start_tests(
                 binary,
                 self.project.file_path,
                 self._name,

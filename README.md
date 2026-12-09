@@ -13,10 +13,19 @@ GoGo is a desktop app for managing [Godot Engine](https://godotengine.org/) vers
 Requires Python 3.11+ and [uv](https://docs.astral.sh/uv/).
 
 ```sh
-uv sync
-uv run gogo          # opens the GUI
-uv run gogo --help   # CLI
+uv sync --extra gui
+uv run gogo
 ```
+
+For the CLI on its own:
+
+```sh
+uv sync
+uv run gogo --help
+```
+
+Run the full test suite with `uv run --extra gui pytest`, or just the headless
+tests with `uv run pytest tests/core`.
 
 ## CLI
 
